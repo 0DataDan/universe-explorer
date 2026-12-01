@@ -830,9 +830,9 @@
       },
       runningMode: "VIDEO",
       numHands: 2,
-      minHandDetectionConfidence: 0.72,
-      minHandPresenceConfidence: 0.72,
-      minTrackingConfidence: 0.72
+      minHandDetectionConfidence: 0.48,
+      minHandPresenceConfidence: 0.42,
+      minTrackingConfidence: 0.42
     });
     return handLandmarker;
   }
