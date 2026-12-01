@@ -588,11 +588,14 @@
     }
   }
 
+  let noHandSince = 0;
+
   function processResult(result) {
     const hands = result.landmarks || [];
     const handedness = result.handedness || [];
 
     if (isCameraTraveling()) {
+      noHandSince = 0;
       prevPinch = null;
       prevTwoFingerDist = null;
       coastTheta = coastPhi = coastZoom = 0; pendingTheta = pendingPhi = 0;
@@ -603,16 +606,20 @@
     }
 
     if (hands.length === 0) {
+      if (!noHandSince) noHandSince = performance.now();
+      const showLightHint = (performance.now() - noHandSince) > 5000;
       lockedGesture = "idle";
       pendingGesture = "idle";
       pendingFrames = 0;
       prevPinch = null;
       prevTwoFingerDist = null;
       hideReticle();
-      setStatus("READY", "idle");
+      setStatus(showLightHint ? "READY · CHECK LIGHTING" : "READY", "idle");
       drawWireframe(null, "rgba(148,163,184,0.45)", "idle");
       return;
     }
+
+    noHandSince = 0;
 
     let rawGesture = "idle";
     const twoHandsValid = hasTwoDistinctHands(hands, handedness);
