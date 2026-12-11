@@ -1,4 +1,7 @@
-from fastapi import FastAPI
+from collections import OrderedDict, defaultdict
+import html
+import time
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import os
@@ -19,12 +22,39 @@ if AUDIO_DIR.is_dir():
 else:
     print(f"[NOVA Backend] WARNING: Audio directory not found at {AUDIO_DIR}")
 
+_rate_buckets = defaultdict(list)
+
+def _enforce_rate_limit(request: Request, bucket_key: str, max_requests: int, window_seconds: int = 60):
+    client_ip = (
+        request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        or (request.client.host if request.client else "unknown")
+    )
+    now = time.monotonic()
+    key = f"{bucket_key}:{client_ip}"
+    recent = [ts for ts in _rate_buckets[key] if now - ts < window_seconds]
+    if len(recent) >= max_requests:
+        _rate_buckets[key] = recent
+        raise HTTPException(status_code=429, detail="Rate limit exceeded. Please try again shortly.")
+    recent.append(now)
+    _rate_buckets[key] = recent
+
 @app.middleware("http")
-async def disable_cache(request, call_next):
+async def security_and_cache_headers(request: Request, call_next):
     response = await call_next(request)
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+
+    path = request.url.path.lower()
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    elif path.endswith((".jpg", ".jpeg", ".png", ".webp", ".mp3", ".ogg", ".woff2", ".ico")):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    else:
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -36,18 +66,31 @@ import io
 import edge_tts
 from fastapi.responses import StreamingResponse
 
-tts_cache = {}
+MAX_TTS_CACHE_ITEMS = 40
+MAX_TTS_CHARS = 500
+tts_cache: OrderedDict[str, bytes] = OrderedDict()
 
 @app.get("/api/tts")
-async def generate_tour_voice(text: str):
-    if text not in tts_cache:
-        communicate = edge_tts.Communicate(text, voice="en-US-ChristopherNeural", rate="-4%")
+async def generate_tour_voice(text: str, request: Request):
+    _enforce_rate_limit(request, "tts", max_requests=20, window_seconds=60)
+    clean_text = text.strip()
+    if not clean_text or len(clean_text) > MAX_TTS_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Text must be between 1 and {MAX_TTS_CHARS} characters."
+        )
+    if clean_text in tts_cache:
+        tts_cache.move_to_end(clean_text)
+    else:
+        communicate = edge_tts.Communicate(clean_text, voice="en-US-ChristopherNeural", rate="-4%")
         audio_stream = io.BytesIO()
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 audio_stream.write(chunk["data"])
-        tts_cache[text] = audio_stream.getvalue()
-    return StreamingResponse(io.BytesIO(tts_cache[text]), media_type="audio/mpeg")
+        tts_cache[clean_text] = audio_stream.getvalue()
+        while len(tts_cache) > MAX_TTS_CACHE_ITEMS:
+            tts_cache.popitem(last=False)
+    return StreamingResponse(io.BytesIO(tts_cache[clean_text]), media_type="audio/mpeg")
 
 catalog_data = [
     # Tier 1: Solar System & Interplanetary Boundary (Proportionally Spaced for Zero Orbital Collisions)
@@ -109,12 +152,13 @@ def get_catalog():
     return catalog_data
 
 @app.post("/api/inquire")
-def inquire_object(req: InquireRequest):
+def inquire_object(req: InquireRequest, request: Request):
+    _enforce_rate_limit(request, "inquire", max_requests=30, window_seconds=60)
     obj = next((item for item in catalog_data if item["id"] == req.object_id), None)
     if not obj:
         return {"source": "SYSTEM", "telemetry": "Target lost or unidentified in catalog."}
 
-    user_query = req.custom_query.strip()
+    user_query = html.escape(req.custom_query.strip()[:300], quote=True)
     if user_query:
         telemetry = f"Astrophysical inquiry analysis for [{obj['name']}]: Regarding '{user_query}' — this entity exhibits characteristic properties matching {obj['type']} with nominal scale boundary {obj['scale_order']}. Observational data indicates stable cosmological coordinates at distance {obj['distance']}."
     else:

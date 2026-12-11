@@ -9,3 +9,8 @@ __pycache__/
 *_backup.*
 *.mov
 *.zip
+.env
+.env.*
+venv*
+harden-nova.sh
+apply-nova-hardening.sh

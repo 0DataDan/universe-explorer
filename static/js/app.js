@@ -5327,11 +5327,19 @@ import { buildVolumetricOortCloud, buildNASAHubbleCosmicWeb, buildDelicateAurora
           reply = reply.replace(/^Astrophysical inquiry analysis for\s*\[[^\]]*\]:\s*(Regarding\s*'[^']*'\s*[—\-:]\s*)?/i, "");
         }
 
-        box.innerHTML = `<div class="text-slate-100 leading-relaxed font-sans">${reply}</div>`;
+        box.textContent = '';
+        const replyDiv = document.createElement('div');
+        replyDiv.className = 'text-slate-100 leading-relaxed font-sans';
+        replyDiv.textContent = reply;
+        box.appendChild(replyDiv);
         input.value = "";
       } catch (err) {
         const fallback = synthesizeDirectAstrophysicalAnswer(activeTarget, query);
-        box.innerHTML = `<div class="text-slate-100 leading-relaxed font-sans">${fallback}</div>`;
+        box.textContent = '';
+        const fallbackDiv = document.createElement('div');
+        fallbackDiv.className = 'text-slate-100 leading-relaxed font-sans';
+        fallbackDiv.textContent = fallback;
+        box.appendChild(fallbackDiv);
         input.value = "";
       }
     };

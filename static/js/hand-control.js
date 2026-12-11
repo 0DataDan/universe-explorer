@@ -493,6 +493,10 @@
           <div><span>PEACE</span><span>RESET</span></div>
         </div>
       `;
+      const _privNote = document.createElement("div");
+      _privNote.textContent = "LOCAL CAMERA · NEVER UPLOADED";
+      _privNote.style.cssText = "position:absolute;bottom:4px;left:6px;right:6px;font-size:9px;letter-spacing:0.06em;color:rgba(226,232,240,0.85);background:rgba(2,6,23,0.65);padding:2px 5px;border-radius:3px;text-align:center;pointer-events:none;font-family:monospace;";
+      pipEl.appendChild(_privNote);
       document.body.appendChild(pipEl);
       canvasEl = document.getElementById("nova-hand-canvas");
       ctx2d = canvasEl.getContext("2d");
@@ -922,6 +926,8 @@
     btn.setAttribute("data-nova-active", "false");
 
     btn.innerHTML = `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span>SPATIAL</span>`;
+    btn.title = "Spatial Hand Control — Camera feed is processed locally in your browser (never recorded or uploaded).";
+    btn.setAttribute("aria-label", "Toggle Spatial Hand Control — Camera processed locally in your browser");
     if (!localStorage.getItem("nova_spatial_seen")) {
       const dot = document.createElement("span");
       dot.className = "spatial-new-dot";
