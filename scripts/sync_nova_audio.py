@@ -1,3 +1,7 @@
+"""Offline build-time helper to pre-render static MP3 tour narration locally.
+Not deployed or executed in production (NOVA runs 100% static client-side).
+"""
+
 import asyncio
 import json
 import os
@@ -6,7 +10,7 @@ import edge_tts
 VOICE = "en-GB-SoniaNeural"
 RATE = "-5%"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-AUDIO_DIR = os.path.join(REPO_ROOT, "static", "audio", "tour")
+AUDIO_DIR = os.path.join(REPO_ROOT, "public", "audio", "tour")
 TOUR_SCRIPTS_PATH = os.path.join(REPO_ROOT, "tour_scripts.json")
 
 def strip_distance(text):

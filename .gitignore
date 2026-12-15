@@ -14,3 +14,8 @@ __pycache__/
 venv*
 harden-nova.sh
 apply-nova-hardening.sh
+nova_audit_*.txt
+apply-nova-*.sh
+node_modules/
+dist/
+.vercel

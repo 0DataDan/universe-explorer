@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(REPO_ROOT, "static", "textures")
+OUT_DIR = os.path.join(REPO_ROOT, "public", "textures")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 BASE_URL = "https://www.solarsystemscope.com/textures/download/"
@@ -108,7 +108,7 @@ def bake_micro_grit_normal(dst_path, size=512):
     os.remove(tmp)
 
 if __name__ == "__main__":
-    print("1. Downloading 2K planetary maps to static/textures/ ...")
+    print("1. Downloading 2K planetary maps to public/textures/ ...")
     for local_name, remote_name in TEXTURES.items():
         download_file(local_name, remote_name)
 

@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-catalog_path = Path(__file__).resolve().parent.parent / "static" / "catalog.json"
+catalog_path = Path(__file__).resolve().parent.parent / "public" / "catalog.json"
 with catalog_path.open("r", encoding="utf-8") as f:
     catalog = json.load(f)
 
