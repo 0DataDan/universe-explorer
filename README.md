@@ -1,94 +1,70 @@
-# NOVA Observatory (Universe Explorer)
+# NOVA Observatory
 
-An interactive 3D solar system and star map that runs in the browser, built with Three.js and Python.
+**Live Application:** [nova-observatory.vercel.app](https://nova-observatory.vercel.app/)
 
-**Live demo:** https://nova-observatory.vercel.app/
+**NOVA** is a **100% static, zero-backend 3D cosmic observatory** built with **Three.js**, **Vite**, **compiled Tailwind CSS**, and **on-device MediaPipe WASM** hand tracking. Explore four continuous cosmological scale tiers—from the Solar System and Orion Arm to the Local Group and Cosmic Web—with touchless spatial navigation, arrival-synced narrated tours, true-scale comparisons, and shareable coordinate deep links.
 
-![NOVA Observatory Preview](docs/preview.jpg)
+---
 
-## What it is
+## Architecture Overview
 
-I built this as a hands-on way to learn 3D web development with Three.js and see how a Python backend connects to a browser frontend. The app lets you orbit around planets and stars, click on objects to inspect them, take a narrated guided tour, and navigate with optional desktop webcam hand-tracking.
+NOVA runs entirely in the browser with **zero server runtime, zero databases, and zero user tracking**. All 3D shaders, orbital ephemerides, computer-vision inference, and pre-rendered narration assets execute locally on the client.
 
-Because I'm still learning, a lot of this project came together through trial and error—especially figuring out how to smoothly move the 3D camera between orbiting planets and getting the tour narration to wait until the camera actually arrives at each stop.
-
-## Features & v2 Hand-Tracking
-
-- **Interactive 3D Solar System & Star Map (`static/index.html`)** – Renders planets, moons, orbital paths, starfields, lighting, and smooth camera transitions in Three.js.
-- **v2 Webcam Hand-Tracking (`static/js/hand-control.js`)** – Optional desktop gesture control supporting two-hand zoom, pinch-to-orbit navigation, and point-to-target object selection with a targeting reticle.
-  - **Privacy & Fallback:** Hand tracking runs locally in the browser—no camera video is uploaded or stored. On devices without a webcam, on mobile/touch screens, or when camera permission is declined, the app falls back cleanly to standard mouse, trackpad, and keyboard controls.
-- **Narrated Guided Tour (`scripts/sync_nova_audio.py`, `tour_scripts.json`, `static/audio/tour/`)** – Generates consistent tour narration MP3s across all stops and coordinates playback with camera arrival.
-- **Static Catalog Architecture (`static/catalog.json`, `backend/`)** – Started with a FastAPI backend serving planet and star data, then moved to a static `catalog.json` so the live app can be hosted for free on Vercel without keeping a backend server running.
-
-## Stack
-
-- **Frontend:** Vanilla JavaScript (ES modules), Three.js / WebGL, HTML5, CSS
-- **Gesture Input:** Client-side webcam hand tracking (`static/js/hand-control.js`)
-- **Data & Asset Pipeline:** Python, FastAPI (initial prototype in `backend/`), `edge-tts`, Pillow (`scripts/fetch_nasa_textures.py`, `scripts/sync_nova_audio.py`)
-- **Hosting:** Vercel (static deployment from `static/`)
-
-## Run locally
-
-Since the frontend loads local JSON, texture, and audio files, you'll need a local HTTP server rather than opening the HTML file directly.
-
-1. Clone the repo:
-   ```bash
-   git clone https://github.com/0DataDan/universe-explorer.git
-   cd universe-explorer
-   ```
-
-2. Start a local server from the `static` folder:
-   ```bash
-   cd static
-   python3 -m http.server 8000
-   ```
-
-3. Open `http://localhost:8000` in your browser.
-
-*(Optional)* To regenerate planetary textures or guided-tour audio from the repo root:
-```bash
-python3 scripts/fetch_nasa_textures.py
-python3 scripts/sync_nova_audio.py
+```text
+Browser Client (100% Static — Vercel Edge CDN)
+├── index.html & src/main.js          Bundled Vite entry + compiled Tailwind CSS
+├── src/js/app.js                     WebGL bootstrap, pointer picking, labels & main RAF loop
+├── src/js/scene-factory.js           2K satellite textures, 12k GPU-instanced asteroid belt & GLSL shaders
+├── src/js/camera-controller.js       Orbital slewing, NASA jump timing, 3D attitude trackball & tier filter
+├── src/js/spatial-hud.js             3D-to-2D telemetry projection, bright-surface scrims & surface hotspots
+├── src/js/hand-control.js            On-device MediaPipe WASM hand tracking (GPU -> CPU fallback)
+├── src/js/tour.js                    Arrival-synced static MP3 tour engine & interruptible camera sweeps
+├── src/js/compare.js                 TRUE-SCALE COMPARISON stage (Tiers 1–4)
+├── src/js/deeplink.js                Deterministic #target= / #tier= URL hash routing & COPY LINK
+├── src/js/state.js                   Centralized EventTarget state machine & aria-live announcements
+└── public/                           Static catalog.json, 2K planetary maps & pre-rendered MP3 narration
 ```
 
-## Performance & Asset Profile
+*(Local build-time helpers in `scripts/`—such as `fetch_nasa_textures.py`, `sync_nova_audio.py`, and `validate_catalog.py`—are strictly offline asset-generation tools and are never deployed or executed in production.)*
 
-Measured in Chrome (Incognito, extensions disabled) over **300 consecutive `requestAnimationFrame` samples** on an **Apple M1 (macOS)** at `548×678` CSS (`1096×1356` physical px @ DPR 2):
+---
 
-| Metric | Measured Value |
-| :--- | :--- |
-| Median frame time | **16.70 ms** (59.9 FPS) |
-| p95 frame time | **16.80 ms** (59.5 FPS) |
-| WebGL draw calls | **44** (max 45) |
-| Rendered geometry | **176,106 triangles** · **31,540 points** · **2,167 lines** |
-| GPU memory objects | **86 geometries** · **81 textures** |
+## Engineering Deep-Dives
 
-### Deployed Runtime Footprint (`static/`)
+### 1. Touchless Spatial Hand Control (`src/js/hand-control.js`)
+- **On-Device WASM Inference:** Runs `@mediapipe/tasks-vision` Hand Landmarker directly in the browser with an automatic **`GPU → CPU` delegate fallback** and clear status separation between camera permission denials (`CAM DENIED`) and model/runtime errors (`MODEL LOAD FAILED`).
+- **Signal Processing & Ergonomics:** Uses normalized pinch hysteresis, 2-frame gesture debounce with a zero-latency open-palm brake, 70/30 palm-pinch jitter damping, `dt`-independent exponential easing, and hoisted `THREE.Vector3` math to prevent per-frame GC churn.
+- **Verifiable Local Privacy:** Camera frames never leave the device (`LOCAL CAMERA · NEVER UPLOADED` PiP badge and `Permissions-Policy: camera=(self)`).
 
-| Asset Category | Files | Size |
-| :--- | ---: | ---: |
-| JavaScript (ES6 modules) | 19 | 716.3 KB |
-| HTML & CSS | 3 | 121.0 KB |
-| Catalog & JSON data | 1 | 21.7 KB |
-| Planetary textures & images | 23 | 12.48 MB |
-| Guided tour audio (on-demand) | 48 | 4.38 MB |
-| Other static assets | 1 | 235.9 KB |
-| **Total (`static/`)** | **95** | **17.93 MB** (859.0 KB code + catalog) |
+### 2. Multi-Scale 3D Rendering & True-Scale Comparison (`scene-factory.js`, `compare.js`)
+- **Logarithmic Scale Continuum:** Renders four cosmic tiers with a single-draw-call 12,000-rock GPU-instanced asteroid belt, custom GLSL solar & Fresnel atmosphere shaders, 2K planetary albedo/normal maps, and a logarithmic depth buffer (`0.005` to `95,000` units).
+- **Pedagogical Clarity:** Pairs a clear logarithmic scale disclosure chip with an interactive **`COMPARE`** stage (`TRUE-SCALE COMPARISON`) so learners can inspect accurate relative sizes side by side.
 
-## What I learned
+### 3. Arrival-Synced Guided Tour & Accessibility (`tour.js`, `state.js`)
+- **Zero-Latency Static Narration:** Pre-rendered MP3 narration clips in `public/audio/tour/` synchronize cleanly with camera arrivals and dwell timers.
+- **Interruptible Camera Sweeps:** Dragging or scrolling during an intro or tier sweep immediately yields camera control back to the user while narration continues, backed by a floating top-center transport pill (`PAUSE / RESUME`, `NEXT`, `EXIT`).
+- **Screen-Reader & Link Support:** Arrival transitions announce object telemetry via a polite `aria-live` region (`state.js`), and **`COPY LINK`** generates deterministic `#target=<id>` deep links gated on a `catalogReady` promise (`deeplink.js`).
 
-- **World vs. local coordinates:** Early on, the camera would miss planets during the tour because they were nested inside orbiting groups. Switching to `getWorldPosition()` fixed the alignment.
-- **Audio timing:** Playing narration immediately when a tour step triggered cut off the intro while the camera was still flying. Adding an arrival delay and a hold timer when the user clicks an info panel made the tour much easier to follow.
-- **Static deployment:** Decoupling the planet data into `catalog.json` made it a lot simpler to host the live version on Vercel without keeping a backend server running.
+### 4. Production Build & Security Hardening (`vite.config.js`, `vercel.json`)
+- **Bundled Assets:** Three.js is split into a dedicated cached vendor chunk (`dist/assets/`), Tailwind CSS is compiled at build time, and critical obsidian-background CSS in `index.html` prevents initial white-flash FOUC.
+- **Hardened HTTP Headers:** Deployed on Vercel with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()`, and `Strict-Transport-Security`.
 
-## Known limitations
+---
 
-- **Scale compression:** Planetary radii and orbital distances are compressed for visual readability rather than drawn to literal 1:1 astronomical scale.
-- **Hand-tracking environment:** Webcam gesture controls are desktop-only and depend on adequate lighting and browser camera permissions.
-- **Browser performance:** High-resolution planetary textures and WebGL shaders can reduce frame rates on older integrated GPUs or low-power mobile devices.
+## Local Development
 
-## Data sources & credits
+```bash
+npm install
+npm run dev
+```
 
-- **Planetary Textures & Astronomical Data:** Planetary surface maps and reference parameters are sourced from NASA / JPL / ESA public-domain datasets (fetched and normal-mapped via `scripts/fetch_nasa_textures.py`).
-- **Tour Narration:** Guided tour audio files are synthetically generated using [`edge-tts`](https://github.com/rany2/edge-tts) for consistent voice output across stops. Please review `edge-tts` / Microsoft Edge TTS terms before commercial redistribution.
-- **License:** Copyright (c) 2026 Daniel Perez. All rights reserved. See [LICENSE](LICENSE).
+Build and preview the production bundle:
+
+```bash
+npm run build
+npm run preview
+```
+
+## License
+
+MIT

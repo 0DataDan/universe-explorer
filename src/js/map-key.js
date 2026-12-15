@@ -898,7 +898,7 @@
         }, 1450);
 
         // Curved 3D orbital dolly sweep into the Sun
-        isFlyingToTarget = true;
+        window.isFlyingToTarget = true;
         setTimeout(() => {
           if (typeof camera !== "undefined" && typeof TWEEN !== "undefined") {
             TWEEN.removeAll();
@@ -959,7 +959,7 @@
                   updateScaleSliderFromCamera();
                 }
                 if (stopHorizonWave) stopHorizonWave();
-                isFlyingToTarget = false;
+                window.isFlyingToTarget = false;
                 isWormholeRunning = false;
                 try {
                   localStorage.setItem("hasBootedSession", "true");
@@ -994,7 +994,7 @@
               overlay.style.display = "none";
               overlay.classList.add("boot-completed");
             }
-            isFlyingToTarget = false;
+            window.isFlyingToTarget = false;
             isWormholeRunning = false;
           }
         }, 1350);
