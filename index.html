@@ -20,7 +20,7 @@
   </script>
   
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-  <style id="nova-critical-bg">html,body{margin:0;padding:0;background:#02040a;color:#f8fafc;overflow:hidden;}#nova-preloader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#02040a;}html:not(.is-preloading) #nova-preloader{display:none!important;}html.is-booting header#header-nav,html.is-booting #bottom-hud,html.is-booting #map-key-drawer,html.is-booting #spatial-telemetry-layer,html.is-booting #screensaver-hud-badge{opacity:0;pointer-events:none;}</style>
+  <style id="nova-critical-bg">html,body{margin:0;padding:0;background:#02040a;color:#f8fafc;overflow:hidden;}</style>
 </head>
 <body class="relative w-screen h-screen overflow-hidden select-none">
 
@@ -30,18 +30,6 @@
     <canvas id="nova-warp-canvas" class="pointer-events-none absolute inset-0 z-10 opacity-100"></canvas>
 
     <style>
-      html.is-preloading #nova-boot-center-container {
-        display: none !important;
-      }
-      html.is-preloading #nova-preloader {
-        background: #02040a;
-      }
-      html:not(.is-preloading) #nova-preloader {
-        display: none !important;
-      }
-      html.is-preloading-fadeout #nova-preloader {
-        opacity: 0 !important;
-      }
       html.nova-reveal-wordmark #nova-boot-center-container {
         animation: novaWordmarkReveal 0.75s ease forwards;
       }
@@ -50,11 +38,6 @@
         to { opacity: 1; }
       }
     </style>
-    <script>document.documentElement.classList.add('is-preloading');window._novaPreloadStart=performance.now();</script>
-
-    <!-- Seamless Pre-Boot Loader (Monochrome, Compositor-Only) -->
-    <div id="nova-preloader" aria-live="polite">
-      <div class="nova-preloader-ring"></div>
       <span class="nova-preloader-text">LOADING</span>
     </div>
 
