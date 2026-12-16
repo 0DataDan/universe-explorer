@@ -15,6 +15,7 @@ import { createSceneFactory } from './scene-factory.js';
 import { createSpatialHud } from './spatial-hud.js';
 import { createCameraController } from './camera-controller.js';
 import { initPerfAndMobileGuard } from './perf-guard.js';
+import { initTelemetry } from './telemetry.js';
 
 // Shared observatory engine state & cross-module registries
 const engine = {
@@ -185,6 +186,7 @@ function init() {
       window.controls = engine.controls;
       window.renderer = engine.renderer;
       engine._perfGuard = initPerfAndMobileGuard(engine);
+      initTelemetry();
 
       engine.raycaster = new THREE.Raycaster();
       engine.mouse = new THREE.Vector2();

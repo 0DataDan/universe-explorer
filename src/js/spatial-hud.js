@@ -4,6 +4,7 @@ import { ASTROPHYSICAL_ARCHIVE } from './data/archive.js';
 import { COURSE_METRIC_DECODER, SURFACE_FEATURE_REGISTRY } from './data/registries.js';
 import { setDeepLinkTarget } from './deeplink.js';
 import { getTourActive } from './state.js';
+import { trackEvent } from './telemetry.js';
 import { enforceSceneDepthOcclusion } from './depth-engine.js';
 
 export function createSpatialHud(engine) {
@@ -31,6 +32,7 @@ function populateDeepProfileUI(idOrProfile) {
     }
 
 function openInspector(data, isTierOverview = false) {
+      if (!isTierOverview && data && data.id) trackEvent('object_inspect', { id: String(data.id), tier: Number(data.tier || 0) });
       if (!isTierOverview && data && data.id) setDeepLinkTarget(data.id);
       engine.activeTarget = data;
       const targetScale = document.getElementById('target-scale');

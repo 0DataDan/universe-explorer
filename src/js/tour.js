@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import TWEEN from './tween-setup.js';
 import { getSpatialActive, setScreensaverActive, setTourActive, setTravelPhase } from './state.js';
 import { TIER_INTROS } from './data/archive.js';
+import { trackEvent } from './telemetry.js';
 
 export function initCosmicTour(ctx) {
   const { animate, applyZenUI, fetchCatalog, isGuidedTourCurrentlyActive, updateSidebarToggleStyle } = ctx;
@@ -18,6 +19,7 @@ export function initCosmicTour(ctx) {
     let activeTourTween = null;
     let inIntroSweep = false;
     let sweepInterruptedByUser = false;
+    let trackedStop3ThisTour = false;
 
     function ensureTourTransportPill() {
       let pill = document.getElementById("nova-tour-transport-pill");
@@ -261,6 +263,7 @@ export function initCosmicTour(ctx) {
           window.nextTourStep();
         } else {
           tourIndex++;
+          if (tourIndex === 2 && !trackedStop3ThisTour) { trackedStop3ThisTour = true; trackEvent('tour_reached_stop_3', { stop_id: tourPlaylist[tourIndex]?.id || 'stop_3' }); }
           if (tourIndex >= tourPlaylist.length) {
             window.stopCosmicTour();
             resetToSolCore();
@@ -490,6 +493,7 @@ export function initCosmicTour(ctx) {
       if (_staleSatSvg) _staleSatSvg.innerHTML = "";
       if (typeof updateSidebarToggleStyle === 'function') updateSidebarToggleStyle();
       tourIndex = 0;
+      trackedStop3ThisTour = false;
 
       if (typeof applyZenUI === 'function') applyZenUI(true, true);
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {

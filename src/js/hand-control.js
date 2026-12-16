@@ -1,4 +1,5 @@
 import { getTourActive, setSpatialActive } from './state.js';
+import { trackEvent } from './telemetry.js';
 (function () {
   "use strict";
 
@@ -883,6 +884,7 @@ import { getTourActive, setSpatialActive } from './state.js';
 
       active = true;
       setSpatialActive(true);
+      trackEvent('spatial_enabled', {});
       document.documentElement.classList.add("nova-spatial-active");
       document.documentElement.classList.remove("screensaver-active");
       if (typeof window.dismissSpatialCallout === "function") {

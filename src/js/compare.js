@@ -1,3 +1,4 @@
+import { trackEvent } from './telemetry.js';
 // NOVA True-Scale Cosmic Comparison Stage — Tiers 1–4 (static/js/compare.js)
 import * as THREE from 'three';
 
@@ -638,6 +639,7 @@ export function initScaleCompare({ celestialObjects, getActiveTarget }) {
   }
 
   function openCompare(optA, optB) {
+    trackEvent('compare_opened', { a: String(optA || 'default'), b: String(optB || 'default') });
     const bodies = getAvailableBodies();
     if (bodies.length < 2) return;
 
