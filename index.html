@@ -9,7 +9,13 @@
   <title>NOVA Observatory</title>
   <script>
     (function() {
-      document.documentElement.classList.add("is-booting");
+      var p = window.location.pathname || "";
+      var h = (window.location.hash || "").replace(/^#/, "");
+      var forceBoot = new URLSearchParams(window.location.search).get("boot") === "1";
+      var isDeepLink = /^\/(?:object|compare|tier)\//i.test(p) || /(?:^|&)(?:target|tier)=/i.test(h);
+      if (!isDeepLink || forceBoot) {
+        document.documentElement.classList.add("is-booting");
+      }
     })();
   </script>
   

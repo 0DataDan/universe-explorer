@@ -42,7 +42,12 @@
 
     (function initNovaCinematicBoot() {
       const _rawHash = (window.location.hash || "").replace(/^#/, "").trim();
-      const hasBooted = new RegExp("(?:^|&)(?:target|tier)=", "i").test(_rawHash);
+      const _rawPath = window.location.pathname || "";
+      const _forceBoot = new URLSearchParams(window.location.search).get("boot") === "1";
+      const hasBooted = !_forceBoot && (
+        /^\/(?:object|compare|tier)\//i.test(_rawPath) ||
+        new RegExp("(?:^|&)(?:target|tier)=", "i").test(_rawHash)
+      );
 
       const overlay = document.getElementById("nova-boot-overlay");
       if (hasBooted) {
