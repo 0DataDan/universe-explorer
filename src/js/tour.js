@@ -20,102 +20,17 @@ export function initCosmicTour(ctx) {
     let inIntroSweep = false;
     let sweepInterruptedByUser = false;
     let trackedStop3ThisTour = false;
+    let tourMode = 'highlights'; // 'highlights' (90s 6-stop reel) | 'full' (42-stop expedition)
 
     function ensureTourTransportPill() {
-      let pill = document.getElementById("nova-tour-transport-pill");
-      if (pill) return pill;
-      pill = document.createElement("div");
-      pill.id = "nova-tour-transport-pill";
-      pill.style.cssText = [
-        "position:fixed",
-        "top:16px",
-        "left:50%",
-        "transform:translateX(-50%)",
-        "z-index:98",
-        "white-space:nowrap",
-        "display:none",
-        "align-items:center",
-        "gap:8px",
-        "padding:6px 12px",
-        "border-radius:999px",
-        "background:rgba(6,10,18,0.78)",
-        "backdrop-filter:blur(10px)",
-        "-webkit-backdrop-filter:blur(10px)",
-        "border:1px solid rgba(34,211,238,0.35)",
-        "box-shadow:0 10px 30px rgba(0,0,0,0.55)",
-        "font-family:ui-monospace,SFMono-Regular,Menlo,monospace",
-        "font-size:10px",
-        "letter-spacing:0.14em",
-        "text-transform:uppercase",
-        "color:#e2e8f0",
-        "pointer-events:auto"
-      ].join(";");
-      pill.innerHTML = `
-        <span id="nova-pill-status" style="color:#67e8f9;font-weight:700;">TOUR</span>
-        <span style="color:rgba(255,255,255,0.2);">|</span>
-        <button id="nova-pill-pause" type="button" style="cursor:pointer;background:rgba(34,211,238,0.14);border:1px solid rgba(34,211,238,0.4);color:#cffafe;border-radius:999px;padding:3px 9px;font:inherit;letter-spacing:0.12em;">PAUSE</button>
-        <button id="nova-pill-next" type="button" style="cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,0.18);color:#cbd5e1;border-radius:999px;padding:3px 9px;font:inherit;letter-spacing:0.12em;">NEXT ▸</button>
-        <button id="nova-pill-exit" type="button" title="Exit Guided Tour" style="cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,0.18);color:#94a3b8;border-radius:999px;padding:3px 8px;font:inherit;">✕</button>
-      `;
-      document.body.appendChild(pill);
-      pill.querySelector("#nova-pill-pause").addEventListener("click", (e) => {
-        e.stopPropagation();
-        window.togglePauseCosmicTour(e);
-      });
-      pill.querySelector("#nova-pill-next").addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (inIntroSweep) {
-          inIntroSweep = false;
-          if (typeof stopTourAudio === "function") stopTourAudio();
-          stopActiveTourTween();
-          isTourPaused = false;
-          syncTourTransportPill();
-          if (typeof window.executeTourStep === "function") window.executeTourStep();
-        } else {
-          window.nextTourStep(e);
-        }
-      });
-      pill.querySelector("#nova-pill-exit").addEventListener("click", (e) => {
-        e.stopPropagation();
-        window.stopCosmicTour(e);
-      });
-      return pill;
+      const stale = document.getElementById("nova-tour-transport-pill");
+      if (stale) stale.remove();
+      return null;
     }
 
-    function syncTourTransportPill(labelOverride = null) {
-      const pill = ensureTourTransportPill();
-      if (!ctx.isTourActive) {
-        pill.style.display = "none";
-        return;
-      }
-      pill.style.display = "flex";
-      const statusEl = pill.querySelector("#nova-pill-status");
-      const pauseBtn = pill.querySelector("#nova-pill-pause");
-      if (statusEl) {
-        if (labelOverride) {
-          statusEl.textContent = labelOverride;
-        } else if (isTourPaused) {
-          statusEl.textContent = "TOUR PAUSED";
-        } else if (sweepInterruptedByUser) {
-          statusEl.textContent = "FREE CAM · NARRATING";
-        } else if (inIntroSweep) {
-          statusEl.textContent = "NOVA · INTRO";
-        } else if (tourPlaylist && tourPlaylist[tourIndex]) {
-          const step = tourPlaylist[tourIndex];
-      inIntroSweep = false;
-      sweepInterruptedByUser = false;
-      syncTourTransportPill();
-          statusEl.textContent = `${step.badge || "TOUR"} · ${tourIndex + 1}/${tourPlaylist.length}`;
-        } else {
-          statusEl.textContent = "GUIDED TOUR";
-        }
-      }
-      if (pauseBtn) {
-        pauseBtn.textContent = isTourPaused ? "▶ RESUME" : "PAUSE";
-        pauseBtn.style.background = isTourPaused ? "rgba(16,185,129,0.22)" : "rgba(34,211,238,0.14)";
-        pauseBtn.style.borderColor = isTourPaused ? "rgba(52,211,153,0.6)" : "rgba(34,211,238,0.4)";
-        pauseBtn.style.color = isTourPaused ? "#a7f3d0" : "#cffafe";
-      }
+    function syncTourTransportPill() {
+      const stale = document.getElementById("nova-tour-transport-pill");
+      if (stale) stale.remove();
     }
 
     function stopActiveTourTween() {
@@ -158,7 +73,112 @@ export function initCosmicTour(ctx) {
       "halley-comet", "oumuamua", "sedna"
     ];
 
-    function buildCosmicTourPlaylist() {
+    let highlightLeadTimer = null;
+
+    function removeHighlightCards() {
+      if (highlightLeadTimer) {
+        clearTimeout(highlightLeadTimer);
+        highlightLeadTimer = null;
+      }
+      const lead = document.getElementById("nova-highlight-leadin");
+      if (lead) lead.remove();
+      const done = document.getElementById("nova-highlight-complete");
+      if (done) done.remove();
+    }
+
+    function finishHighlightTour() {
+      if (typeof window.stopCosmicTour === 'function') window.stopCosmicTour();
+      showHighlightCompleteCard();
+    }
+
+    function showHighlightCompleteCard() {
+      removeHighlightCards();
+      const el = document.createElement("div");
+      el.id = "nova-highlight-complete";
+      el.style.cssText = [
+        "position:fixed",
+        "inset:0",
+        "z-index:92",
+        "display:flex",
+        "align-items:center",
+        "justify-content:center",
+        "padding:20px",
+        "background:rgba(2,6,23,0.45)",
+        "backdrop-filter:blur(4px)",
+        "pointer-events:auto"
+      ].join(";");
+      el.innerHTML = `
+        <div style="text-align:center;max-width:420px;width:100%;padding:22px 24px;border-radius:16px;background:rgba(5,10,20,0.92);border:1px solid rgba(56,189,248,0.42);box-shadow:0 24px 60px rgba(0,0,0,0.75);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
+          <div style="font-size:10px;letter-spacing:0.2em;color:#67e8f9;text-transform:uppercase;margin-bottom:8px;">90S HIGHLIGHTS COMPLETE</div>
+          <div style="font-family:system-ui,-apple-system,sans-serif;font-size:18px;font-weight:700;color:#f8fafc;margin-bottom:8px;">You crossed 93 billion light-years.</div>
+          <p style="font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:#cbd5e1;line-height:1.5;margin:0 0 18px 0;">Ready to dive deeper into all 42 celestial objects, or roam the observatory freely?</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+            <button id="nova-done-full" type="button" style="cursor:pointer;background:#0284c7;border:1px solid #38bdf8;color:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;">FULL 40+ STOP TOUR</button>
+            <button id="nova-done-replay" type="button" style="cursor:pointer;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;border-radius:999px;padding:7px 13px;font:inherit;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;">REPLAY 90S</button>
+            <button id="nova-done-free" type="button" style="cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,0.22);color:#cbd5e1;border-radius:999px;padding:7px 13px;font:inherit;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;">EXPLORE FREE</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(el);
+      el.querySelector("#nova-done-full").addEventListener("click", () => {
+        removeHighlightCards();
+        if (typeof window.startCosmicTour === "function") window.startCosmicTour("full");
+      });
+      el.querySelector("#nova-done-replay").addEventListener("click", () => {
+        removeHighlightCards();
+        if (typeof window.startCosmicTour === "function") window.startCosmicTour("highlights");
+      });
+      el.querySelector("#nova-done-free").addEventListener("click", () => {
+        removeHighlightCards();
+      });
+    }
+
+    const HIGHLIGHT_STOP_IDS = [
+      "sun",
+      "earth",
+      "saturn",
+      "betelgeuse",
+      "sagittarius-a-star",
+      "andromeda",
+      "cosmic-web"
+    ];
+
+    function buildCosmicTourPlaylist(mode = tourMode) {
+      if (mode === 'highlights') {
+        const byId = new Map();
+        for (const m of ctx.celestialObjects) {
+          if (m && m.userData && m.userData.id) {
+            byId.set(String(m.userData.id).toLowerCase(), m);
+          }
+        }
+        const picked = [];
+        for (const id of HIGHLIGHT_STOP_IDS) {
+          const match = byId.get(id);
+          if (match) picked.push(match);
+        }
+        // Fallback if any IDs differ: grab first 1-2 objects per tier
+        if (picked.length < 4) {
+          for (let t = 1; t <= 4; t++) {
+            const tierMeshes = ctx.celestialObjects.filter(m => m && m.userData && Number(m.userData.tier) === t);
+            for (const m of tierMeshes.slice(0, 2)) {
+              if (!picked.includes(m)) picked.push(m);
+            }
+          }
+        }
+        return picked.slice(0, 6).map((mesh, idx) => ({
+          kind: "object",
+          tier: Number(mesh.userData.tier || 1),
+          mesh,
+          data: mesh.userData,
+          badge: "90S REEL",
+          audioFile: (idx === 0 && String(mesh.userData.id || "").toLowerCase() === "sun") ? "sun-highlight-intro" : null,
+          dwellMs: 14000
+        }));
+      }
+      return buildFullCosmicTourPlaylist();
+    }
+
+    function buildFullCosmicTourPlaylist() {
       const list = [];
       for (let t = 1; t <= 4; t++) {
         const intro = TIER_INTROS[t];
@@ -305,7 +325,7 @@ export function initCosmicTour(ctx) {
       if (!tourPlaylist || tourPlaylist.length === 0) return;
       const idx = (stepIndex + tourPlaylist.length) % tourPlaylist.length;
       const step = tourPlaylist[idx];
-      const filename = step.kind === "tier-intro" ? `tier-${step.tier}` : (step.data.id || "").toLowerCase();
+      const filename = step.audioFile || (step.kind === "tier-intro" ? `tier-${step.tier}` : (step.data.id || "").toLowerCase());
       if (!filename || preloadedAudioUrls.has(filename)) return;
 
       const url = `./audio/tour/${filename}.mp3`;
@@ -355,7 +375,7 @@ export function initCosmicTour(ctx) {
         return;
       }
 
-      const filename = stepData.kind === "tier-intro" ? `tier-${stepData.tier}` : (stepData.data.id || "").toLowerCase();
+      const filename = stepData.audioFile || (stepData.kind === "tier-intro" ? `tier-${stepData.tier}` : (stepData.data.id || "").toLowerCase());
       const url = `./audio/tour/${filename}.mp3`;
 
       const audio = new Audio(url);
@@ -466,12 +486,17 @@ export function initCosmicTour(ctx) {
       }
     };
 
-    window.startCosmicTour = async function() {
+    window.startCosmicTour = async function(requestedMode) {
+      if (requestedMode === 'full' || requestedMode === 'highlights') {
+        tourMode = requestedMode;
+      } else if (!ctx.isTourActive) {
+        tourMode = 'highlights';
+      }
       if (typeof ctx.celestialObjects !== 'undefined' && ctx.celestialObjects.length === 0) {
         await fetchCatalog();
       }
       if (typeof buildCosmicTourPlaylist === 'function') {
-        window.tourPlaylist = tourPlaylist = buildCosmicTourPlaylist();
+        window.tourPlaylist = tourPlaylist = buildCosmicTourPlaylist(tourMode);
         if (!tourPlaylist || tourPlaylist.length === 0) return;
       }
 
@@ -508,7 +533,7 @@ export function initCosmicTour(ctx) {
       if (typeof updatePauseButtonIcon === 'function') updatePauseButtonIcon(false);
       if (typeof updateTourButtonStyle === 'function') updateTourButtonStyle(true);
 
-      if (isFirstTourRun) {
+      if (tourMode === 'full' && isFirstTourRun) {
         isFirstTourRun = false;
         inIntroSweep = true;
         sweepInterruptedByUser = false;
@@ -569,11 +594,13 @@ export function initCosmicTour(ctx) {
           if (ctx.isTourActive && !isTourPaused && typeof window.executeTourStep === 'function') window.executeTourStep();
         });
       } else {
+        syncTourTransportPill();
         if (typeof window.executeTourStep === 'function') window.executeTourStep();
       }
     };
 
     window.stopCosmicTour = function(e) {
+      removeHighlightCards();
       if (e && e.stopPropagation) e.stopPropagation();
       if (typeof stopTourAudio === 'function') stopTourAudio();
       ctx.isTourActive = false;
@@ -621,6 +648,10 @@ export function initCosmicTour(ctx) {
       if (typeof stopTourAudio === 'function') stopTourAudio();
       if (typeof clearTourTimers === 'function') clearTourTimers();
       if (typeof tourPlaylist !== 'undefined' && tourPlaylist.length > 0) {
+        if (tourMode === 'highlights' && tourIndex + 1 >= tourPlaylist.length) {
+          finishHighlightTour();
+          return;
+        }
         tourIndex = (tourIndex + 1) % tourPlaylist.length;
       }
       if (typeof window.executeTourStep === 'function') window.executeTourStep();
@@ -668,6 +699,10 @@ export function initCosmicTour(ctx) {
 
     // --- SYNCHRONIZED EXECUTE TOUR STEP ---
     window.executeTourStep = function() {
+      removeHighlightCards();
+      inIntroSweep = false;
+      sweepInterruptedByUser = false;
+      syncTourTransportPill();
       if (!ctx.isTourActive || isTourPaused) return;
       if (!tourPlaylist || tourPlaylist.length === 0) return;
       if (tourIndex >= tourPlaylist.length) {

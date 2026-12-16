@@ -185,6 +185,26 @@ export function initScaleCompare({ celestialObjects, getActiveTarget }) {
   let camera = null;
   let animId = null;
   let isOpen = false;
+  let guessMode = false;
+  let guessLocked = false;
+  let guessTrueRatio = 1;
+  let guessLargerSide = 'B';
+  let guessSmallName = '';
+  let guessLargeName = '';
+  let guessTargetScaleA = 1;
+  let guessTargetScaleB = 1;
+  let guessStreak = 0;
+  let guessRoundIdx = 0;
+  const GUESS_PAIRS = [
+    ['earth', 'jupiter'],
+    ['moon', 'earth'],
+    ['earth', 'sun'],
+    ['sun', 'betelgeuse'],
+    ['mars', 'earth'],
+    ['betelgeuse', 'stephenson-2-18'],
+    ['ceres', 'moon'],
+    ['jupiter', 'sun'],
+  ];
 
   let pairGroup = null;
   let meshA = null;
@@ -514,6 +534,217 @@ export function initScaleCompare({ celestialObjects, getActiveTarget }) {
     });
   }
 
+  function ensureGuessScaleUI() {
+    if (!overlayEl || document.getElementById('nova-guess-scale-bar')) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'nova-guess-scale-bar';
+    bar.style.cssText = [
+      'position:fixed',
+      'bottom:86px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'z-index:65',
+      'width:min(92vw, 540px)',
+      'padding:12px 16px',
+      'border-radius:14px',
+      'background:rgba(5,10,20,0.88)',
+      'border:1px solid rgba(56,189,248,0.38)',
+      'backdrop-filter:blur(14px)',
+      '-webkit-backdrop-filter:blur(14px)',
+      'box-shadow:0 16px 40px rgba(0,0,0,0.72)',
+      'font-family:ui-monospace,SFMono-Regular,Menlo,monospace',
+      'color:#e2e8f0',
+      'pointer-events:auto',
+    ].join(';');
+
+    bar.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="nova-guess-toggle-btn" type="button" style="cursor:pointer;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.5);color:#7dd3fc;border-radius:999px;padding:4px 11px;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;">GUESS THE SCALE</button>
+          <span id="nova-guess-streak" style="font-size:10px;color:#94a3b8;letter-spacing:0.08em;"></span>
+        </div>
+        <span id="nova-guess-prompt" style="font-size:11px;color:#cbd5e1;letter-spacing:0.03em;">Test your intuition against true 3D scale</span>
+      </div>
+      <div id="nova-guess-controls" style="display:none;margin-top:11px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <input id="nova-guess-slider" type="range" min="0" max="100" step="0.5" value="30" style="flex:1;accent-color:#38bdf8;cursor:pointer;" />
+          <span id="nova-guess-readout" style="min-width:74px;text-align:right;font-size:13px;font-weight:700;color:#67e8f9;">10.0×</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap;">
+          <span id="nova-guess-result" style="font-size:11px;color:#e2e8f0;">Drag slider to estimate diameter ratio</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="nova-guess-lock-btn" type="button" style="cursor:pointer;background:#0284c7;border:1px solid #38bdf8;color:#fff;border-radius:999px;padding:5px 13px;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;">LOCK GUESS</button>
+            <button id="nova-guess-next-btn" type="button" style="display:none;cursor:pointer;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.55);color:#6ee7b7;border-radius:999px;padding:5px 12px;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;font-weight:700;">NEXT ▸</button>
+            <button id="nova-guess-share-btn" type="button" style="display:none;cursor:pointer;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.22);color:#e2e8f0;border-radius:999px;padding:5px 11px;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">SHARE</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    overlayEl.appendChild(bar);
+
+    const toggleBtn = bar.querySelector('#nova-guess-toggle-btn');
+    const controlsWrap = bar.querySelector('#nova-guess-controls');
+    const slider = bar.querySelector('#nova-guess-slider');
+    const readout = bar.querySelector('#nova-guess-readout');
+    const resultEl = bar.querySelector('#nova-guess-result');
+    const lockBtn = bar.querySelector('#nova-guess-lock-btn');
+    const nextBtn = bar.querySelector('#nova-guess-next-btn');
+    const shareBtn = bar.querySelector('#nova-guess-share-btn');
+
+    function sliderToRatio(v) {
+      // Logarithmic slider from 1.1x up to 1500x (covers Moon/Earth to Sun/Betelgeuse)
+      const minLog = Math.log10(1.1);
+      const maxLog = Math.log10(Math.max(150, guessTrueRatio * 3.5));
+      return Math.pow(10, minLog + (Number(v) / 100) * (maxLog - minLog));
+    }
+
+    function applyGuessedVisualScale(guessedRatio) {
+      if (!meshA || !meshB) return;
+      const maxVisualR = 2.4;
+      const smallR = Math.max(0.03, maxVisualR / Math.max(1.05, guessedRatio));
+      if (guessLargerSide === 'B') {
+        guessTargetScaleB = maxVisualR;
+        guessTargetScaleA = smallR;
+      } else {
+        guessTargetScaleA = maxVisualR;
+        guessTargetScaleB = smallR;
+      }
+    }
+
+    slider.addEventListener('input', () => {
+      if (!guessMode || guessLocked) return;
+      const r = sliderToRatio(slider.value);
+      readout.textContent = formatRatio(r, 1);
+      applyGuessedVisualScale(r);
+    });
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      guessMode = !guessMode;
+      guessLocked = false;
+      controlsWrap.style.display = guessMode ? 'block' : 'none';
+      toggleBtn.style.background = guessMode ? 'rgba(56,189,248,0.34)' : 'rgba(56,189,248,0.16)';
+      toggleBtn.textContent = guessMode ? 'EXIT GUESS MODE' : 'GUESS THE SCALE';
+      renderPair();
+    });
+
+    lockBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!guessMode || guessLocked) return;
+      guessLocked = true;
+      const guessed = sliderToRatio(slider.value);
+      const actual = guessTrueRatio;
+      // Log-space accuracy so 10x vs 11x scores ~96% and 10x vs 100x scores low
+      const logErr = Math.abs(Math.log10(guessed) - Math.log10(actual));
+      const accuracy = Math.max(0, Math.min(100, Math.round(100 * Math.exp(-logErr * 1.9))));
+      if (accuracy >= 75) guessStreak++;
+      else guessStreak = 0;
+
+      // Snap 3D meshes smoothly to true physical ratio
+      const maxVisualR = 2.4;
+      const trueSmallR = Math.max(0.0005, maxVisualR / Math.max(1, actual));
+      if (guessLargerSide === 'B') {
+        guessTargetScaleB = maxVisualR;
+        guessTargetScaleA = trueSmallR;
+      } else {
+        guessTargetScaleA = maxVisualR;
+        guessTargetScaleB = trueSmallR;
+      }
+
+      const color = accuracy >= 80 ? '#34d399' : accuracy >= 55 ? '#fbbf24' : '#f87171';
+      resultEl.innerHTML = `<strong style="color:${color}">${accuracy}% MATCH</strong> · True ratio: <strong style="color:#67e8f9">${formatRatio(actual, 1)}</strong> (you guessed ${formatRatio(guessed, 1)})`;
+      const streakEl = bar.querySelector('#nova-guess-streak');
+      if (streakEl) streakEl.textContent = guessStreak > 0 ? `STREAK: ${guessStreak}` : '';
+
+      lockBtn.style.display = 'none';
+      nextBtn.style.display = 'inline-block';
+      shareBtn.style.display = 'inline-block';
+      slider.disabled = true;
+
+      trackEvent('guess_scale_completed', {
+        a: currentIdA,
+        b: currentIdB,
+        accuracy,
+        streak: guessStreak,
+      });
+    });
+
+    nextBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      guessRoundIdx = (guessRoundIdx + 1) % GUESS_PAIRS.length;
+      const [nextA, nextB] = GUESS_PAIRS[guessRoundIdx];
+      currentIdA = nextA;
+      currentIdB = nextB;
+      guessLocked = false;
+      renderPair();
+    });
+
+    shareBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const url = `${window.location.origin}/#target=${encodeURIComponent(currentIdB)}`;
+      const msg = `I scored on NOVA's Guess the Scale (${guessSmallName} vs ${guessLargeName}: ${formatRatio(guessTrueRatio, 1)} true diameter ratio)! Try it in 3D: ${url}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(() => {
+          shareBtn.textContent = 'COPIED ✓';
+          setTimeout(() => { shareBtn.textContent = 'SHARE'; }, 1800);
+        }).catch(() => {});
+      }
+    });
+  }
+
+  function syncGuessScaleForPair(bodyA, bodyB, rA, rB) {
+    ensureGuessScaleUI();
+    const bar = document.getElementById('nova-guess-scale-bar');
+    if (!bar) return;
+    const promptEl = bar.querySelector('#nova-guess-prompt');
+    const slider = bar.querySelector('#nova-guess-slider');
+    const readout = bar.querySelector('#nova-guess-readout');
+    const resultEl = bar.querySelector('#nova-guess-result');
+    const lockBtn = bar.querySelector('#nova-guess-lock-btn');
+    const nextBtn = bar.querySelector('#nova-guess-next-btn');
+    const shareBtn = bar.querySelector('#nova-guess-share-btn');
+
+    const aBigger = bodyA.diameterKm >= bodyB.diameterKm;
+    guessLargerSide = aBigger ? 'A' : 'B';
+    guessLargeName = aBigger ? bodyA.name : bodyB.name;
+    guessSmallName = aBigger ? bodyB.name : bodyA.name;
+    guessTrueRatio = Math.max(bodyA.diameterKm, bodyB.diameterKm) / Math.max(1, Math.min(bodyA.diameterKm, bodyB.diameterKm));
+    guessTargetScaleA = rA;
+    guessTargetScaleB = rB;
+
+    if (!guessMode) {
+      promptEl.textContent = 'Test your intuition against true 3D scale';
+      return;
+    }
+
+    guessLocked = false;
+    slider.disabled = false;
+    slider.value = '25';
+    const initGuess = Math.pow(10, Math.log10(1.1) + 0.25 * (Math.log10(Math.max(150, guessTrueRatio * 3.5)) - Math.log10(1.1)));
+    readout.textContent = formatRatio(initGuess, 1);
+    promptEl.textContent = `How many ${guessSmallName}s fit across ${guessLargeName}?`;
+    resultEl.textContent = 'Drag slider to estimate diameter ratio';
+    lockBtn.style.display = 'inline-block';
+    nextBtn.style.display = 'none';
+    shareBtn.style.display = 'none';
+
+    // Start the spheres at the initial guessed ratio (hiding the answer until locked)
+    const maxVisualR = 2.4;
+    const initSmallR = Math.max(0.03, maxVisualR / Math.max(1.05, initGuess));
+    if (guessLargerSide === 'B') {
+      guessTargetScaleB = maxVisualR;
+      guessTargetScaleA = initSmallR;
+    } else {
+      guessTargetScaleA = maxVisualR;
+      guessTargetScaleB = initSmallR;
+    }
+    if (meshA) meshA.scale.setScalar(guessTargetScaleA);
+    if (meshB) meshB.scale.setScalar(guessTargetScaleB);
+    if (reticleMesh) reticleMesh.visible = false;
+  }
+
   function renderPair() {
     const bodies = getAvailableBodies();
     const map = new Map(bodies.map((b) => [b.id, b]));
@@ -595,6 +826,7 @@ export function initScaleCompare({ celestialObjects, getActiveTarget }) {
     targetPitch = 0.12;
     targetPanX = 0;
     targetDist = Math.max(7.2, totalWidth * 1.42);
+    syncGuessScaleForPair(bodyA, bodyB, rA, rB);
   }
 
   function animate() {
@@ -613,6 +845,13 @@ export function initScaleCompare({ celestialObjects, getActiveTarget }) {
     );
     camera.lookAt(panX, 0, 0);
 
+    if (guessMode && meshA && meshB) {
+      const sA = meshA.scale.x + (guessTargetScaleA - meshA.scale.x) * 0.14;
+      const sB = meshB.scale.x + (guessTargetScaleB - meshB.scale.x) * 0.14;
+      meshA.scale.setScalar(sA);
+      meshB.scale.setScalar(sB);
+      if (reticleMesh) reticleMesh.visible = guessLocked && guessTrueRatio > 15;
+    }
     if (meshA) meshA.rotation.y += 0.0022;
     if (meshB) meshB.rotation.y += 0.0018;
     if (reticleMesh) {
