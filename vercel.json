@@ -27,5 +27,19 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/object/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/compare/:a/:b",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/tier/:tier",
+      "destination": "/index.html"
+    }
   ]
 }

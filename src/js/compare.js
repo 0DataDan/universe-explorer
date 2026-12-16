@@ -683,7 +683,7 @@ export function initScaleCompare({ celestialObjects, getActiveTarget }) {
 
     shareBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const url = `${window.location.origin}/#target=${encodeURIComponent(currentIdB)}`;
+      const url = `${window.location.origin}/compare/${encodeURIComponent(currentIdA)}/${encodeURIComponent(currentIdB)}`;
       const msg = `I scored on NOVA's Guess the Scale (${guessSmallName} vs ${guessLargeName}: ${formatRatio(guessTrueRatio, 1)} true diameter ratio)! Try it in 3D: ${url}`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(msg).then(() => {
