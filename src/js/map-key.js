@@ -1002,6 +1002,7 @@
     })();
 
 (function() {
+    if (window.matchMedia('(max-width: 768px), (pointer: coarse)').matches) return;
     console.log('NOVA CUSTOM CURSOR LOADED v3');
     const dot = document.getElementById('nova-cursor-dot');
     const halo = document.getElementById('nova-cursor-halo');

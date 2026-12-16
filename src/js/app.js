@@ -14,6 +14,7 @@ import { createAnimatedSunMaterial, createAnimatedCoronaLayer } from './shaders/
 import { createSceneFactory } from './scene-factory.js';
 import { createSpatialHud } from './spatial-hud.js';
 import { createCameraController } from './camera-controller.js';
+import { initPerfAndMobileGuard } from './perf-guard.js';
 
 // Shared observatory engine state & cross-module registries
 const engine = {
@@ -183,6 +184,7 @@ function init() {
       window.camera = engine.camera;
       window.controls = engine.controls;
       window.renderer = engine.renderer;
+      engine._perfGuard = initPerfAndMobileGuard(engine);
 
       engine.raycaster = new THREE.Raycaster();
       engine.mouse = new THREE.Vector2();
@@ -523,7 +525,7 @@ async function fetchCatalog() {
         engine.catalog = (await res.json()).filter(item => item.id !== 'voyager-1');
         engine.renderCatalogNodes(() => {
           resolveCatalogReady();
-          initDeepLinks({ celestialObjects: engine.celestialObjects, filterTier: window.filterTier, novaSlewToMesh: window.novaSlewToMesh });
+          initDeepLinks({ get celestialObjects() { return engine.celestialObjects; }, filterTier: window.filterTier, novaSlewToMesh: window.novaSlewToMesh });
           initScaleCompare({ celestialObjects: engine.celestialObjects, getActiveTarget: () => engine.activeTarget });
         });
       } catch (err) {
@@ -1355,7 +1357,8 @@ function animate(time = performance.now()) {
       if (typeof window.updateNovaAttitudeSphere === "function") {
         window.updateNovaAttitudeSphere();
       }
-      engine.renderer.render(engine.scene, engine.camera); if (window._novaAfterRender) window._novaAfterRender();
+      if (engine._perfGuard) engine._perfGuard.stepPerfWatchdog(time);
+      if (!engine._contextLost) engine.renderer.render(engine.scene, engine.camera); if (window._novaAfterRender) window._novaAfterRender();
     }
 
 // Register core engine helpers on shared context
@@ -1391,9 +1394,9 @@ initCosmicTour({
       get manualTierLock() { return engine.manualTierLock; }, set manualTierLock(v) { engine.manualTierLock = v; },
       animate,
       applyZenUI,
-      camera: engine.camera,
+      get camera() { return engine.camera; },
       celestialObjects: engine.celestialObjects,
-      controls: engine.controls,
+      get controls() { return engine.controls; },
       fetchCatalog,
       isGuidedTourCurrentlyActive: engine.isGuidedTourCurrentlyActive,
       updateSidebarToggleStyle,

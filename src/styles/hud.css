@@ -1847,3 +1847,277 @@ html.nova-spatial-active #spatial-callout-card {
   border-radius: 8px !important;
   padding: 6px 10px !important;
 }
+
+
+/* === STEP 1 & 2: WEBGL CONTEXT RECOVERY BANNER & MOBILE TOUCH BOTTOM-SHEET === */
+#nova-webgl-recovery-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translate(-50%, -140%);
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+#nova-webgl-recovery-banner.is-visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.nova-recovery-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: rgba(6, 10, 18, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  backdrop-filter: blur(12px);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+}
+.nova-recovery-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #f59e0b;
+  box-shadow: 0 0 8px #f59e0b;
+  flex-shrink: 0;
+}
+.nova-recovery-btn {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.nova-recovery-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  color: #ffffff;
+}
+
+#nova-mobile-sheet-handle {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Dedicated touch bottom-sheet for object telemetry */
+  #spatial-leader-svg,
+  #spatial-satellite-layer {
+    display: none !important;
+  }
+
+  #spatial-callout-card {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    transform: none !important;
+    border-radius: 18px 18px 0 0 !important;
+    border-bottom: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    background: rgba(6, 10, 18, 0.88) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    max-height: 48vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px !important;
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.72) !important;
+    pointer-events: auto !important;
+    z-index: 48 !important;
+    transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  #spatial-callout-card.is-mobile-peek {
+    max-height: 98px !important;
+    overflow: hidden !important;
+  }
+
+  #nova-mobile-sheet-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 4px 0 10px 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .nova-sheet-pill {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.55);
+    display: block;
+  }
+
+  /* Tuck bottom HUD out of the way when telemetry sheet is open */
+  body.nova-mobile-sheet-open #bottom-hud {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translate(-50%, 120%) !important;
+  }
+
+  /* Keep top bar & actions thumb-friendly on narrow phones */
+  #header-nav {
+    top: 10px !important;
+    left: 10px !important;
+    right: 10px !important;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #nova-top-controls {
+    margin-left: 0 !important;
+    gap: 6px !important;
+    flex-wrap: wrap;
+  }
+
+  #nova-top-controls button {
+    min-height: 32px;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    font-size: 10px !important;
+  }
+
+  #bottom-hud {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    max-width: calc(100vw - 16px) !important;
+    padding: 6px 10px !important;
+    gap: 8px !important;
+  }
+
+  #hud-center-gimbal,
+  #map-key-summon-btn,
+  #nova-scale-chip-wrap {
+    display: none !important;
+  }
+}
+
+
+/* === MOBILE HUD CLEANUP PASS v2 === */
+@media (max-width: 768px) {
+  /* Lock viewport so touch taps/drags can never pan the page off-screen */
+  html, body {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100vw !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+
+  /* Hide desktop-only overlays that collide with mobile HUD & bottom sheet */
+  html body #nova-gimbal-telemetry,
+  html body #nova-mapkey-nodes,
+  html body #hud-center-gimbal,
+  html body #nova-mapkey-nodes,
+  html body #map-key-drawer,
+  html body #map-key-summon-btn,
+  html body #nova-ephemeris-hud,
+  html body #nova-scale-chip-wrap,
+  html body .nova-custom-cursor,
+  html body #nova-cursor-ring,
+  html body #nova-cursor-dot {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    opacity: 0 !important;
+  }
+
+  /* Relocate audio mute button cleanly to top-right so it never overlaps bottom-hud or sheet */
+  html body #btn-nova-audio {
+    position: fixed !important;
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+    right: 10px !important;
+    bottom: auto !important;
+    left: auto !important;
+    z-index: 60 !important;
+    transform: none !important;
+  }
+
+  /* Keep Tour Transport Pill crisp on one horizontal line */
+  html body #nova-tour-transport-pill {
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+    max-width: calc(100vw - 68px) !important;
+    padding: 5px 10px !important;
+    gap: 8px !important;
+    white-space: nowrap !important;
+    flex-wrap: nowrap !important;
+  }
+  html body #nova-tour-transport-pill * {
+    white-space: nowrap !important;
+  }
+  html body #nova-tour-transport-pill span,
+  html body #nova-tour-transport-pill button {
+    font-size: 9.5px !important;
+    letter-spacing: 0.08em !important;
+  }
+
+  /* Keep Bottom Sheet strictly above all other HUD chrome */
+  html body #spatial-telemetry-layer {
+    z-index: 95 !important;
+  }
+  html body #spatial-callout-card {
+    z-index: 96 !important;
+    background: rgba(5, 9, 17, 0.94) !important;
+  }
+
+  /* Keep Bottom HUD centered, compact & never clipped */
+  html body #bottom-hud {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 420px !important;
+    padding: 6px 12px !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+  html body #bottom-hud::-webkit-scrollbar {
+    display: none !important;
+  }
+}
+
+
+/* === FIX: INVISIBLE MOBILE SHEET BLOCKING BOTTOM-HUD === */
+@media (max-width: 768px) {
+  html body #spatial-telemetry-layer.opacity-0,
+  html body #spatial-telemetry-layer.opacity-0 *,
+  html body #spatial-telemetry-layer.opacity-0 #spatial-callout-card {
+    pointer-events: none !important;
+    visibility: hidden !important;
+    transform: translateY(110%) !important;
+  }
+
+  html body #spatial-telemetry-layer:not(.opacity-0) #spatial-callout-card {
+    pointer-events: auto !important;
+    visibility: visible !important;
+    transform: translateY(0) !important;
+  }
+
+  html body #bottom-hud {
+    z-index: 80 !important;
+    pointer-events: auto !important;
+  }
+}

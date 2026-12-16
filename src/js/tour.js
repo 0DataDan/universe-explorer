@@ -5,7 +5,7 @@ import { getSpatialActive, setScreensaverActive, setTourActive, setTravelPhase }
 import { TIER_INTROS } from './data/archive.js';
 
 export function initCosmicTour(ctx) {
-  const { animate, applyZenUI, camera, celestialObjects, controls, fetchCatalog, isGuidedTourCurrentlyActive, updateSidebarToggleStyle } = ctx;
+  const { animate, applyZenUI, fetchCatalog, isGuidedTourCurrentlyActive, updateSidebarToggleStyle } = ctx;
 
     // === STREAMLINED SIDEBAR-INTEGRATED GUIDED COSMIC TOUR ENGINE ===
     let isTourPaused = false;
@@ -29,7 +29,8 @@ export function initCosmicTour(ctx) {
         "top:16px",
         "left:50%",
         "transform:translateX(-50%)",
-        "z-index:45",
+        "z-index:98",
+        "white-space:nowrap",
         "display:none",
         "align-items:center",
         "gap:8px",
@@ -131,9 +132,9 @@ export function initCosmicTour(ctx) {
       stopActiveTourTween();
       sweepInterruptedByUser = true;
       ctx.isFlyingToTarget = false;
-      if (typeof controls !== "undefined" && controls) {
-        controls.enabled = true;
-        controls.autoRotate = false;
+      if (typeof ctx.controls !== "undefined" && ctx.controls) {
+        ctx.controls.enabled = true;
+        ctx.controls.autoRotate = false;
       }
       syncTourTransportPill("FREE CAM · NARRATING");
     }
@@ -159,7 +160,7 @@ export function initCosmicTour(ctx) {
       const list = [];
       for (let t = 1; t <= 4; t++) {
         const intro = TIER_INTROS[t];
-        const tierMeshes = celestialObjects.filter(m => m && m.userData && Number(m.userData.tier) === t);
+        const tierMeshes = ctx.celestialObjects.filter(m => m && m.userData && Number(m.userData.tier) === t);
 
         tierMeshes.sort((a, b) => {
           if (t === 1) {
@@ -463,7 +464,7 @@ export function initCosmicTour(ctx) {
     };
 
     window.startCosmicTour = async function() {
-      if (typeof celestialObjects !== 'undefined' && celestialObjects.length === 0) {
+      if (typeof ctx.celestialObjects !== 'undefined' && ctx.celestialObjects.length === 0) {
         await fetchCatalog();
       }
       if (typeof buildCosmicTourPlaylist === 'function') {
@@ -516,32 +517,32 @@ export function initCosmicTour(ctx) {
         if (badgeEl) badgeEl.textContent = "NOVA";
         if (counterEl) counterEl.textContent = "INTRO";
 
-        if (typeof TWEEN !== 'undefined' && typeof camera !== 'undefined' && typeof controls !== 'undefined') {
+        if (typeof TWEEN !== 'undefined' && typeof ctx.camera !== 'undefined' && typeof ctx.controls !== 'undefined') {
           stopActiveTourTween();
           ctx.isFlyingToTarget = true;
-          controls.enabled = false; 
+          ctx.controls.enabled = false; 
 
           const sweepStart = new THREE.Vector3(0, 1000, 1500);
           const sweepEnd = new THREE.Vector3(400, 600, 800); 
           
-          camera.position.copy(sweepStart);
+          ctx.camera.position.copy(sweepStart);
           const targetStart = new THREE.Vector3(0, 0, 0);
-          controls.target.copy(targetStart);
+          ctx.controls.target.copy(targetStart);
 
           const tweenObj = { t: 0 };
           activeTourTween = new TWEEN.Tween(tweenObj)
             .to({ t: 1 }, 21000)
             .easing(TWEEN.Easing.Sinusoidal.InOut)
             .onUpdate(() => {
-              camera.position.lerpVectors(sweepStart, sweepEnd, tweenObj.t);
-              camera.lookAt(targetStart);
+              ctx.camera.position.lerpVectors(sweepStart, sweepEnd, tweenObj.t);
+              ctx.camera.lookAt(targetStart);
             })
             .onComplete(() => {
               activeTourTween = null;
               ctx.isFlyingToTarget = false;
-              controls.enabled = true;
-              if (typeof controls !== 'undefined' && controls) controls.autoRotate = true;
-              if (typeof controls !== 'undefined' && controls) controls.autoRotateSpeed = 0.2;
+              ctx.controls.enabled = true;
+              if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotate = true;
+              if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotateSpeed = 0.2;
             })
             .start();
         }
@@ -581,9 +582,9 @@ export function initCosmicTour(ctx) {
       if (typeof clearTourTimers === 'function') clearTourTimers();
       stopActiveTourTween();
       ctx.isFlyingToTarget = false;
-      if (typeof controls !== 'undefined' && controls) {
-        controls.enabled = true;
-        if (typeof controls !== 'undefined' && controls) controls.autoRotate = false;
+      if (typeof ctx.controls !== 'undefined' && ctx.controls) {
+        ctx.controls.enabled = true;
+        if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotate = false;
       }
       if (typeof updateTourButtonStyle === 'function') updateTourButtonStyle(false);
 
@@ -696,17 +697,17 @@ export function initCosmicTour(ctx) {
         if (typeof speakTourNarration === "function") speakTourNarration(step, step.dwellMs);
         setupAutoAdvance();
         
-        if (typeof TWEEN !== 'undefined' && typeof camera !== 'undefined' && typeof controls !== 'undefined') {
+        if (typeof TWEEN !== 'undefined' && typeof ctx.camera !== 'undefined' && typeof ctx.controls !== 'undefined') {
           stopActiveTourTween();
           ctx.isFlyingToTarget = true;
-          controls.enabled = false; 
+          ctx.controls.enabled = false; 
 
-          let startCam = camera.position.clone();
+          let startCam = ctx.camera.position.clone();
           if (tourIndex === 0 && !isFirstTourRun) {
              startCam = new THREE.Vector3(startCam.x, Math.max(startCam.y, 250), Math.max(startCam.z, 500));
           }
           
-          const startTarget = controls.target.clone();
+          const startTarget = ctx.controls.target.clone();
           const endTarget = step.targetPos ? new THREE.Vector3(step.targetPos.x, step.targetPos.y, step.targetPos.z) : new THREE.Vector3(0, 0, 0);
           const endCam = step.camPos ? new THREE.Vector3(step.camPos.x, step.camPos.y, step.camPos.z) : new THREE.Vector3(0, 1000, 1500);
           const cinematicDuration = step.dwellMs || 25000;
@@ -716,16 +717,16 @@ export function initCosmicTour(ctx) {
             .to({ t: 1 }, cinematicDuration)
             .easing(TWEEN.Easing.Sinusoidal.Out)
             .onUpdate(() => {
-              camera.position.lerpVectors(startCam, endCam, tweenObj.t);
-              camera.lookAt(startTarget.clone().lerp(endTarget, tweenObj.t));
+              ctx.camera.position.lerpVectors(startCam, endCam, tweenObj.t);
+              ctx.camera.lookAt(startTarget.clone().lerp(endTarget, tweenObj.t));
             })
             .onComplete(() => {
               activeTourTween = null;
               ctx.isFlyingToTarget = false;
-              controls.target.copy(endTarget); 
-              controls.enabled = true; 
-              if (typeof controls !== 'undefined' && controls) controls.autoRotate = true;
-              if (typeof controls !== 'undefined' && controls) controls.autoRotateSpeed = 0.4;
+              ctx.controls.target.copy(endTarget); 
+              ctx.controls.enabled = true; 
+              if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotate = true;
+              if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotateSpeed = 0.4;
             })
             .start();
         }
@@ -733,7 +734,7 @@ export function initCosmicTour(ctx) {
       } else if (step.kind === "object") {
         setTravelPhase("traveling");
         ctx.activeTarget = step.data;
-        const targetMesh = step.mesh || (typeof celestialObjects !== 'undefined' ? celestialObjects.find(o => o.data?.name?.toLowerCase() === step.data?.name?.toLowerCase())?.mesh : null);
+        const targetMesh = step.mesh || (typeof ctx.celestialObjects !== 'undefined' ? ctx.celestialObjects.find(o => o.data?.name?.toLowerCase() === step.data?.name?.toLowerCase())?.mesh : null);
         ctx.activeTargetMesh = targetMesh;
         
         if (typeof window.populateSpatialCallout === "function") window.populateSpatialCallout(step.data, false);
@@ -791,8 +792,8 @@ export function initCosmicTour(ctx) {
     const SCREENSAVER_IDLE_TIMEOUT_MS = 60000; // 60s idle trigger
 
     function getScreensaverPool() {
-      if (!celestialObjects || celestialObjects.length === 0) return [];
-      return celestialObjects.filter(obj => {
+      if (!ctx.celestialObjects || ctx.celestialObjects.length === 0) return [];
+      return ctx.celestialObjects.filter(obj => {
         if (!obj || !obj.userData || !obj.userData.id) return false;
         const id = String(obj.userData.id).toLowerCase();
         return id !== "moon-orbit" && id !== "barycenter" && !id.includes("barycenter");
@@ -833,7 +834,7 @@ export function initCosmicTour(ctx) {
       }
 
       // Stop auto-rotation during cinematic flight
-      if (typeof controls !== 'undefined' && controls) controls.autoRotate = false;
+      if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotate = false;
 
       // Slower, cinematic easing flight (5,200ms)
       const flightDuration = 5200;
@@ -842,8 +843,8 @@ export function initCosmicTour(ctx) {
       // Linger and orbit slowly around the target for 12 seconds
       screensaverLingerTimer = setTimeout(() => {
         if (!ctx.isScreensaverActive) return;
-        if (typeof controls !== 'undefined' && controls) controls.autoRotate = true;
-        if (typeof controls !== 'undefined' && controls) controls.autoRotateSpeed = 0.42;
+        if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotate = true;
+        if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotateSpeed = 0.42;
 
         // Schedule next random destination
         screensaverLingerTimer = setTimeout(() => {
@@ -881,7 +882,7 @@ export function initCosmicTour(ctx) {
         screensaverLingerTimer = null;
       }
 
-      if (typeof controls !== 'undefined' && controls) controls.autoRotate = false;
+      if (typeof ctx.controls !== 'undefined' && ctx.controls) ctx.controls.autoRotate = false;
       if (typeof window.dismissSpatialCallout === "function") {
         window.dismissSpatialCallout();
       }
