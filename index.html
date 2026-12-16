@@ -20,7 +20,7 @@
   </script>
   
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-  <style id="nova-critical-bg">html,body{margin:0;padding:0;background:#02040a;color:#f8fafc;overflow:hidden;}html.is-booting header#header-nav,html.is-booting #bottom-hud,html.is-booting #map-key-drawer,html.is-booting #spatial-telemetry-layer,html.is-booting #screensaver-hud-badge{opacity:0;pointer-events:none;}</style>
+  <style id="nova-critical-bg">html,body{margin:0;padding:0;background:#02040a;color:#f8fafc;overflow:hidden;}#nova-preloader{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;pointer-events:none;background:#02040a;opacity:0;transition:opacity 0.55s ease;}html.is-preloading #nova-preloader{opacity:1;}html:not(.is-preloading) #nova-preloader{display:none!important;}html.is-preloading-fadeout #nova-preloader{opacity:0!important;}html.is-preloading #nova-boot-center-container{display:none!important;opacity:0!important;pointer-events:none!important;}.nova-preloader-ring{width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,0.14);border-top-color:rgba(255,255,255,0.72);will-change:transform;animation:novaPreloaderSpin 0.9s linear infinite;}.nova-preloader-text{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.38em;text-indent:0.38em;color:rgba(255,255,255,0.48);user-select:none;}@keyframes novaPreloaderSpin{to{transform:rotate(360deg);}}html.is-booting header#header-nav,html.is-booting #bottom-hud,html.is-booting #map-key-drawer,html.is-booting #spatial-telemetry-layer,html.is-booting #screensaver-hud-badge{opacity:0;pointer-events:none;}</style>
 </head>
 <body class="relative w-screen h-screen overflow-hidden select-none">
 
@@ -51,6 +51,14 @@
       }
     </style>
 
+
+    <script>if(document.documentElement.classList.contains('is-booting')){document.documentElement.classList.add('is-preloading');window._novaPreloadStart=performance.now();}</script>
+
+    <!-- Seamless Pre-Boot Loader (Monochrome, Compositor-Only) -->
+    <div id="nova-preloader" aria-live="polite">
+      <div class="nova-preloader-ring"></div>
+      <span class="nova-preloader-text">LOADING</span>
+    </div>
 
     <!-- Centered Logo & Portal Container -->
     <div id="nova-boot-center-container" class="relative z-20 flex flex-col items-center justify-center will-change-transform">
