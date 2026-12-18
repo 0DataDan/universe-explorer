@@ -20,7 +20,7 @@ export function initCosmicTour(ctx) {
     let inIntroSweep = false;
     let sweepInterruptedByUser = false;
     let trackedStop3ThisTour = false;
-    let tourMode = 'highlights'; // 'highlights' (90s 6-stop reel) | 'full' (42-stop expedition)
+    let tourMode = 'highlights'; // 'highlights' (6-stop quick tour) | 'planets' (8-planet solar tour) | 'full' (42-stop expedition)
 
     function ensureTourTransportPill() {
       const stale = document.getElementById("nova-tour-transport-pill");
@@ -87,12 +87,20 @@ export function initCosmicTour(ctx) {
     }
 
     function finishHighlightTour() {
+      const finishedMode = tourMode;
       if (typeof window.stopCosmicTour === 'function') window.stopCosmicTour();
-      showHighlightCompleteCard();
+      showHighlightCompleteCard(finishedMode);
     }
 
-    function showHighlightCompleteCard() {
+    function showHighlightCompleteCard(completedMode = tourMode) {
       removeHighlightCards();
+      const isPlanets = completedMode === "planets";
+      const kicker = isPlanets ? "SOLAR SYSTEM TOUR COMPLETE" : "QUICK TOUR COMPLETE";
+      const headline = isPlanets ? "Eight worlds, one star." : "You crossed 93 billion light-years.";
+      const subcopy = isPlanets
+        ? "Continue across the full 42-object cosmic catalog, take the 6-stop cosmic highlights, or roam freely."
+        : "Tour the 8 planets of our solar system, dive into all 42 cosmic objects, or roam freely.";
+
       const el = document.createElement("div");
       el.id = "nova-highlight-complete";
       el.style.cssText = [
@@ -103,23 +111,89 @@ export function initCosmicTour(ctx) {
         "align-items:center",
         "justify-content:center",
         "padding:20px",
-        "background:rgba(2,6,23,0.45)",
-        "backdrop-filter:blur(4px)",
+        "background:rgba(2,4,10,0.62)",
+        "backdrop-filter:blur(6px)",
+        "-webkit-backdrop-filter:blur(6px)",
         "pointer-events:auto"
       ].join(";");
+
+      const btnBase = [
+        "cursor:pointer",
+        "background:rgba(255,255,255,0.03)",
+        "border:1px solid rgba(255,255,255,0.14)",
+        "color:rgba(241,245,249,0.88)",
+        "border-radius:3px",
+        "padding:9px 14px",
+        "font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace",
+        "font-size:10px",
+        "letter-spacing:0.18em",
+        "text-transform:uppercase",
+        "transition:background 0.2s ease,border-color 0.2s ease,color 0.2s ease",
+        "width:100%",
+        "text-align:center"
+      ].join(";");
+
+      const btnPrimary = [
+        "cursor:pointer",
+        "background:rgba(255,255,255,0.09)",
+        "border:1px solid rgba(255,255,255,0.32)",
+        "color:#f8fafc",
+        "border-radius:3px",
+        "padding:10px 14px",
+        "font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace",
+        "font-size:10px",
+        "letter-spacing:0.2em",
+        "text-transform:uppercase",
+        "font-weight:500",
+        "transition:background 0.2s ease,border-color 0.2s ease",
+        "width:100%",
+        "text-align:center"
+      ].join(";");
+
       el.innerHTML = `
-        <div style="text-align:center;max-width:420px;width:100%;padding:22px 24px;border-radius:16px;background:rgba(5,10,20,0.92);border:1px solid rgba(56,189,248,0.42);box-shadow:0 24px 60px rgba(0,0,0,0.75);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
-          <div style="font-size:10px;letter-spacing:0.2em;color:#67e8f9;text-transform:uppercase;margin-bottom:8px;">90S HIGHLIGHTS COMPLETE</div>
-          <div style="font-family:system-ui,-apple-system,sans-serif;font-size:18px;font-weight:700;color:#f8fafc;margin-bottom:8px;">You crossed 93 billion light-years.</div>
-          <p style="font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:#cbd5e1;line-height:1.5;margin:0 0 18px 0;">Ready to dive deeper into all 42 celestial objects, or roam the observatory freely?</p>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
-            <button id="nova-done-full" type="button" style="cursor:pointer;background:#0284c7;border:1px solid #38bdf8;color:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;">FULL 40+ STOP TOUR</button>
-            <button id="nova-done-replay" type="button" style="cursor:pointer;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;border-radius:999px;padding:7px 13px;font:inherit;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;">REPLAY 90S</button>
-            <button id="nova-done-free" type="button" style="cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,0.22);color:#cbd5e1;border-radius:999px;padding:7px 13px;font:inherit;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;">EXPLORE FREE</button>
+        <div id="nova-complete-panel" style="width:min(92vw,390px);padding:26px 26px 22px;border-radius:4px;background:rgba(4,7,14,0.92);border:1px solid rgba(255,255,255,0.12);box-shadow:0 24px 64px rgba(0,0,0,0.82);font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;text-align:left;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <span style="font-size:9.5px;letter-spacing:0.26em;color:rgba(255,255,255,0.48);text-transform:uppercase;">${kicker}</span>
+            <button id="nova-done-close" type="button" aria-label="Close" style="cursor:pointer;background:transparent;border:none;color:rgba(255,255,255,0.42);font:inherit;font-size:12px;padding:2px 4px;line-height:1;">✕</button>
+          </div>
+          <div style="font-family:system-ui,-apple-system,sans-serif;font-size:18px;font-weight:500;letter-spacing:-0.01em;color:#f8fafc;margin-bottom:8px;">${headline}</div>
+          <p style="font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:rgba(203,213,225,0.72);line-height:1.55;margin:0 0 20px 0;">${subcopy}</p>
+          <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+            <button id="nova-done-planets" type="button" style="${btnPrimary}">8 PLANETS TOUR</button>
+            <button id="nova-done-full" type="button" style="${btnBase}">FULL 40+ STOP TOUR</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px;">
+              <button id="nova-done-replay" type="button" style="${btnBase}">${isPlanets ? "QUICK TOUR" : "REPLAY"}</button>
+              <button id="nova-done-free" type="button" style="${btnBase};color:rgba(148,163,184,0.85);border-color:rgba(255,255,255,0.09);">EXPLORE FREE</button>
+            </div>
           </div>
         </div>
       `;
+
       document.body.appendChild(el);
+
+      el.querySelectorAll("button").forEach((btn) => {
+        if (btn.id === "nova-done-close") return;
+        btn.addEventListener("mouseenter", () => {
+          btn.style.background = "rgba(255,255,255,0.14)";
+          btn.style.borderColor = "rgba(255,255,255,0.42)";
+          btn.style.color = "#ffffff";
+        });
+        btn.addEventListener("mouseleave", () => {
+          const isPrimary = btn.id === "nova-done-planets";
+          btn.style.background = isPrimary ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.03)";
+          btn.style.borderColor = isPrimary ? "rgba(255,255,255,0.32)" : (btn.id === "nova-done-free" ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.14)");
+          btn.style.color = isPrimary ? "#f8fafc" : (btn.id === "nova-done-free" ? "rgba(148,163,184,0.85)" : "rgba(241,245,249,0.88)");
+        });
+      });
+
+      el.addEventListener("click", (ev) => {
+        if (ev.target === el) removeHighlightCards();
+      });
+      el.querySelector("#nova-done-close").addEventListener("click", () => removeHighlightCards());
+      el.querySelector("#nova-done-planets").addEventListener("click", () => {
+        removeHighlightCards();
+        if (typeof window.startCosmicTour === "function") window.startCosmicTour("planets");
+      });
       el.querySelector("#nova-done-full").addEventListener("click", () => {
         removeHighlightCards();
         if (typeof window.startCosmicTour === "function") window.startCosmicTour("full");
@@ -132,6 +206,17 @@ export function initCosmicTour(ctx) {
         removeHighlightCards();
       });
     }
+
+    const PLANETS_STOP_IDS = [
+      "mercury",
+      "venus",
+      "earth",
+      "mars",
+      "jupiter",
+      "saturn",
+      "uranus",
+      "neptune"
+    ];
 
     const HIGHLIGHT_STOP_IDS = [
       "sun",
@@ -170,10 +255,30 @@ export function initCosmicTour(ctx) {
           tier: Number(mesh.userData.tier || 1),
           mesh,
           data: mesh.userData,
-          badge: "90S REEL",
+          badge: "QUICK TOUR",
           audioFile: null,
           dwellMs: 14000
         }));
+      }
+      if (mode === 'planets') {
+        const byId = new Map();
+        for (const m of ctx.celestialObjects) {
+          if (m && m.userData && m.userData.id) {
+            byId.set(String(m.userData.id).toLowerCase(), m);
+          }
+        }
+        return PLANETS_STOP_IDS
+          .map((id) => byId.get(id))
+          .filter(Boolean)
+          .map((mesh) => ({
+            kind: "object",
+            tier: 1,
+            mesh,
+            data: mesh.userData,
+            badge: "8 PLANETS",
+            audioFile: null,
+            dwellMs: 14000
+          }));
       }
       return buildFullCosmicTourPlaylist();
     }
@@ -648,7 +753,7 @@ export function initCosmicTour(ctx) {
       if (typeof stopTourAudio === 'function') stopTourAudio();
       if (typeof clearTourTimers === 'function') clearTourTimers();
       if (typeof tourPlaylist !== 'undefined' && tourPlaylist.length > 0) {
-        if (tourMode === 'highlights' && tourIndex + 1 >= tourPlaylist.length) {
+        if ((tourMode === 'highlights' || tourMode === 'planets') && tourIndex + 1 >= tourPlaylist.length) {
           finishHighlightTour();
           return;
         }
