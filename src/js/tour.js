@@ -171,7 +171,7 @@ export function initCosmicTour(ctx) {
           mesh,
           data: mesh.userData,
           badge: "90S REEL",
-          audioFile: (idx === 0 && String(mesh.userData.id || "").toLowerCase() === "sun") ? "sun-highlight-intro" : null,
+          audioFile: null,
           dwellMs: 14000
         }));
       }
@@ -335,7 +335,7 @@ export function initCosmicTour(ctx) {
 
     // --- PACING CONFIGURATION ---
     const TOUR_ARRIVAL_DELAY_MS = 1800; // Wait 1.8s for camera fly-in before Sonia speaks
-    const TOUR_POST_DWELL_MS    = 6000; // Wait 6.0s after Sonia finishes so user can inspect
+    const TOUR_POST_DWELL_MS    = 2200; // Wait 2.2s after Sonia finishes before gliding to the next stop
     const TOUR_INTERACT_HOLD_MS = 10000; // Reset timer to 10s whenever user clicks inside the HUD card
     let tourArrivalDelayTimer = null;
 
@@ -422,7 +422,7 @@ export function initCosmicTour(ctx) {
           const phase = document.documentElement.getAttribute("data-travel");
           const elapsed = performance.now() - waitStartedAt;
           if ((phase === "arrived" && elapsed >= 450) || elapsed >= 4500) {
-            tourArrivalDelayTimer = setTimeout(startPlay, 350);
+            tourArrivalDelayTimer = setTimeout(startPlay, tourIndex === 0 ? 900 : 350);
           } else {
             tourArrivalDelayTimer = setTimeout(pollArrival, 120);
           }
