@@ -49,3 +49,6 @@ import './js/hand-control.js';
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   }
 })();
+
+// Reveal UI once Vite stylesheet imports have applied
+requestAnimationFrame(() => document.documentElement.classList.remove('nova-css-pending'));
