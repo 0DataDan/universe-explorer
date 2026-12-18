@@ -592,7 +592,7 @@ export function initCosmicTour(ctx) {
     };
 
     window.startCosmicTour = async function(requestedMode) {
-      if (requestedMode === 'full' || requestedMode === 'highlights') {
+      if (requestedMode === 'full' || requestedMode === 'highlights' || requestedMode === 'planets') {
         tourMode = requestedMode;
       } else if (!ctx.isTourActive) {
         tourMode = 'highlights';
