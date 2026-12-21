@@ -97,9 +97,11 @@ export function initCosmicTour(ctx) {
       const isPlanets = completedMode === "planets";
       const kicker = isPlanets ? "SOLAR SYSTEM TOUR COMPLETE" : "QUICK TOUR COMPLETE";
       const headline = isPlanets ? "Eight worlds, one star." : "You crossed 93 billion light-years.";
+      const catalogCount = (ctx.celestialObjects && ctx.celestialObjects.length) || 40;
+      const fullStopCount = (typeof buildFullCosmicTourPlaylist === "function" ? buildFullCosmicTourPlaylist().length : catalogCount + 4);
       const subcopy = isPlanets
-        ? "Continue across the full 42-object cosmic catalog, take the 6-stop cosmic highlights, or roam freely."
-        : "Tour the 8 planets of our solar system, dive into all 42 cosmic objects, or roam freely.";
+        ? `Continue across all ${catalogCount} cataloged cosmic objects, replay the 6-stop quick tour, or roam freely.`
+        : `Tour the 8 planets of our solar system, dive into all ${catalogCount} cosmic objects, or roam freely.`;
 
       const el = document.createElement("div");
       el.id = "nova-highlight-complete";
@@ -160,7 +162,7 @@ export function initCosmicTour(ctx) {
           <p style="font-family:system-ui,-apple-system,sans-serif;font-size:12.5px;color:rgba(203,213,225,0.72);line-height:1.55;margin:0 0 20px 0;">${subcopy}</p>
           <div style="display:grid;grid-template-columns:1fr;gap:8px;">
             <button id="nova-done-planets" type="button" style="${btnPrimary}">8 PLANETS TOUR</button>
-            <button id="nova-done-full" type="button" style="${btnBase}">FULL 40+ STOP TOUR</button>
+            <button id="nova-done-full" type="button" style="${btnBase}">FULL ${fullStopCount}-STOP TOUR</button>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px;">
               <button id="nova-done-replay" type="button" style="${btnBase}">${isPlanets ? "QUICK TOUR" : "REPLAY"}</button>
               <button id="nova-done-free" type="button" style="${btnBase};color:rgba(148,163,184,0.85);border-color:rgba(255,255,255,0.09);">EXPLORE FREE</button>

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""CI & local validator for public/catalog.json data integrity and provenance."""
 import json
 import re
 import sys
@@ -40,8 +41,16 @@ for obj in catalog:
     elif re.search(r"Average Distance from Earth", summary, re.IGNORECASE):
         errors.append(f"{oid}: contains legacy 'Average Distance from Earth' boilerplate")
 
+    if not (obj.get("source") or "").strip():
+        errors.append(f"{oid}: missing source provenance")
+    url = (obj.get("url") or "").strip()
+    if not url.startswith("https://"):
+        errors.append(f"{oid}: invalid provenance url ({url})")
+    if not re.match(r"^\d{4}-\d{2}$", str(obj.get("asOf") or "")):
+        errors.append(f"{oid}: invalid asOf date ({obj.get('asOf')})")
+
 if errors:
     print("Catalog validation failed:\n" + "\n".join(f"  - {e}" for e in errors), file=sys.stderr)
     sys.exit(1)
 
-print(f"OK: {len(catalog)} catalog objects validated (kind, imagery, haloMultiplier, summary).")
+print(f"OK: {len(catalog)} catalog objects validated (schema, imagery, haloMultiplier, provenance).")

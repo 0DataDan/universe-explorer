@@ -834,6 +834,30 @@ window.populateSpatialCallout = function(data, isTierOverview = false) {
         });
       }
       window._spatialFactDeck = deck;
+
+      // Render subtle scientific source provenance link inside callout card
+      const calloutCardEl = document.getElementById('spatial-callout-card');
+      if (calloutCardEl) {
+        let srcEl = document.getElementById('nova-spatial-source-link');
+        if (!srcEl) {
+          srcEl = document.createElement('a');
+          srcEl.id = 'nova-spatial-source-link';
+          srcEl.target = '_blank';
+          srcEl.rel = 'noopener noreferrer';
+          srcEl.style.cssText = 'display:inline-block;margin-top:8px;font-family:JetBrains Mono,ui-monospace,monospace;font-size:9px;letter-spacing:0.14em;text-transform:uppercase;color:rgba(148,163,184,0.72);text-decoration:none;border-bottom:1px solid rgba(148,163,184,0.28);padding-bottom:1px;';
+          srcEl.addEventListener('mouseenter', () => { srcEl.style.color = '#f8fafc'; srcEl.style.borderBottomColor = 'rgba(248,250,252,0.6)'; });
+          srcEl.addEventListener('mouseleave', () => { srcEl.style.color = 'rgba(148,163,184,0.72)'; srcEl.style.borderBottomColor = 'rgba(148,163,184,0.28)'; });
+          calloutCardEl.appendChild(srcEl);
+        }
+        if (data && data.source && data.url) {
+          const imageryTag = data.imagery === 'illustrative' ? ' · ILLUSTRATIVE' : '';
+          srcEl.href = data.url;
+          srcEl.textContent = `SOURCE: ${data.source}${imageryTag} ↗`;
+          srcEl.style.display = 'inline-block';
+        } else {
+          srcEl.style.display = 'none';
+        }
+      }
       renderSpatialFactDeck(); if (window.syncSatelliteCourseHUDs) window.syncSatelliteCourseHUDs();
     };
 

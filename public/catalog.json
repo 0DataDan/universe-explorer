@@ -17,7 +17,10 @@
     "kind": "star",
     "imagery": "observed",
     "haloMultiplier": 1.28,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Solar System Exploration",
+    "url": "https://science.nasa.gov/sun/",
+    "asOf": "2026-12"
   },
   {
     "id": "mercury",
@@ -33,11 +36,14 @@
     "type": "Terrestrial Planet",
     "distance": "1.04 AU",
     "scale_order": "10^10 m",
-    "summary": "The smallest planet and closest to the Sun, with a heavily cratered silicate crust and Caloris impact basin experiencing swings between 430\u00b0C and -180\u00b0C.",
+    "summary": "The smallest planet and closest to the Sun, with a heavily cratered silicate crust and Caloris impact basin experiencing swings between 430°C and -180°C.",
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Solar System Exploration",
+    "url": "https://science.nasa.gov/mercury/",
+    "asOf": "2026-12"
   },
   {
     "id": "venus",
@@ -57,7 +63,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Solar System Exploration",
+    "url": "https://science.nasa.gov/venus/",
+    "asOf": "2026-12"
   },
   {
     "id": "earth",
@@ -77,7 +86,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Earth Observatory",
+    "url": "https://science.nasa.gov/earth/",
+    "asOf": "2026-12"
   },
   {
     "id": "moon",
@@ -97,7 +109,10 @@
     "kind": "moon",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Lunar Reconnaissance",
+    "url": "https://science.nasa.gov/moon/",
+    "asOf": "2026-12"
   },
   {
     "id": "mars",
@@ -117,7 +132,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Mars Exploration",
+    "url": "https://science.nasa.gov/mars/",
+    "asOf": "2026-12"
   },
   {
     "id": "ceres",
@@ -137,7 +155,10 @@
     "kind": "dwarf-planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Dawn Mission / JPL",
+    "url": "https://science.nasa.gov/dwarf-planets/ceres/",
+    "asOf": "2026-12"
   },
   {
     "id": "jupiter",
@@ -157,7 +178,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Juno / Solar System",
+    "url": "https://science.nasa.gov/jupiter/",
+    "asOf": "2026-12"
   },
   {
     "id": "saturn",
@@ -177,7 +201,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 2.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Cassini / Solar System",
+    "url": "https://science.nasa.gov/saturn/",
+    "asOf": "2026-12"
   },
   {
     "id": "uranus",
@@ -197,7 +224,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 2.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Solar System Exploration",
+    "url": "https://science.nasa.gov/uranus/",
+    "asOf": "2026-12"
   },
   {
     "id": "neptune",
@@ -217,7 +247,10 @@
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Solar System Exploration",
+    "url": "https://science.nasa.gov/neptune/",
+    "asOf": "2026-12"
   },
   {
     "id": "oumuamua",
@@ -237,7 +270,10 @@
     "kind": "interstellar-object",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA / JPL Small-Body Database",
+    "url": "https://science.nasa.gov/solar-system/comets/oumuamua/",
+    "asOf": "2026-12"
   },
   {
     "id": "halley-comet",
@@ -253,11 +289,14 @@
     "type": "Periodic Comet",
     "distance": "17.8 AU (Mean)",
     "scale_order": "10^12 m",
-    "summary": "The premier short-period comet, returning every 75\u201376 years along a highly inclined, retrograde Keplerian ellipse.",
+    "summary": "The premier short-period comet, returning every 75–76 years along a highly inclined, retrograde Keplerian ellipse.",
     "kind": "comet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA / JPL Small-Body Database",
+    "url": "https://science.nasa.gov/solar-system/comets/1p-halley/",
+    "asOf": "2026-12"
   },
   {
     "id": "sedna",
@@ -277,7 +316,10 @@
     "kind": "tno",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA / JPL Small-Body Database",
+    "url": "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=90377",
+    "asOf": "2026-12"
   },
   {
     "id": "alpha-centauri",
@@ -297,7 +339,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "ESA Gaia / NASA Exoplanet Archive",
+    "url": "https://science.nasa.gov/exoplanets/",
+    "asOf": "2026-12"
   },
   {
     "id": "barnards-star",
@@ -317,7 +362,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "ESO / NASA Exoplanet Archive",
+    "url": "https://science.nasa.gov/exoplanets/",
+    "asOf": "2026-12"
   },
   {
     "id": "sirius",
@@ -337,7 +385,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Hubble / ESA Gaia",
+    "url": "https://science.nasa.gov/missions/hubble/",
+    "asOf": "2026-12"
   },
   {
     "id": "trappist-1",
@@ -357,7 +408,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Spitzer & JWST",
+    "url": "https://science.nasa.gov/exoplanets/trappist-1/",
+    "asOf": "2026-12"
   },
   {
     "id": "polaris",
@@ -377,7 +431,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 3.2
+    "cameraMultiplier": 3.2,
+    "source": "NASA Hubble / ESA Hipparcos",
+    "url": "https://science.nasa.gov/missions/hubble/",
+    "asOf": "2026-12"
   },
   {
     "id": "betelgeuse",
@@ -397,7 +454,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 6.0
+    "cameraMultiplier": 6.0,
+    "source": "ESO VLT / NASA Hubble",
+    "url": "https://www.eso.org/public/news/eso2109/",
+    "asOf": "2026-12"
   },
   {
     "id": "crab-nebula",
@@ -417,7 +477,10 @@
     "kind": "nebula",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "NASA JWST & Hubble",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   },
   {
     "id": "orion-nebula",
@@ -437,7 +500,10 @@
     "kind": "nebula",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.5
+    "cameraMultiplier": 9.5,
+    "source": "NASA JWST & Hubble",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   },
   {
     "id": "eagle-nebula",
@@ -457,7 +523,10 @@
     "kind": "nebula",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.5
+    "cameraMultiplier": 9.5,
+    "source": "NASA JWST Pillars of Creation",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   },
   {
     "id": "stephenson-2-18",
@@ -473,11 +542,14 @@
     "type": "Extreme Red Hypergiant (M6)",
     "distance": "18,900 ly",
     "scale_order": "10^20 m (~2,150 R_sun)",
-    "summary": "One of the largest known stars in the universe, an extreme red hypergiant with an estimated radius of 2,150 solar radii\u2014large enough to engulf Saturn's orbit.",
+    "summary": "One of the largest known stars in the universe, an extreme red hypergiant with an estimated radius of 2,150 solar radii—large enough to engulf Saturn's orbit.",
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 6.0
+    "cameraMultiplier": 6.0,
+    "source": "ESO / SIMBAD Astronomical Database",
+    "url": "https://simbad.u-strasbg.fr/simbad/",
+    "asOf": "2026-12"
   },
   {
     "id": "sagittarius-a-star",
@@ -498,7 +570,10 @@
     "imagery": "modeled",
     "haloMultiplier": 2.65,
     "cameraMultiplier": 6.2,
-    "framingMode": "head-on"
+    "framingMode": "head-on",
+    "source": "Event Horizon Telescope (EHT)",
+    "url": "https://eventhorizontelescope.org/",
+    "asOf": "2026-12"
   },
   {
     "id": "lmc",
@@ -518,7 +593,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "ESA Gaia / NASA Hubble",
+    "url": "https://science.nasa.gov/missions/hubble/",
+    "asOf": "2026-12"
   },
   {
     "id": "smc",
@@ -538,7 +616,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "ESA Gaia / NASA Hubble",
+    "url": "https://science.nasa.gov/missions/hubble/",
+    "asOf": "2026-12"
   },
   {
     "id": "andromeda",
@@ -558,7 +639,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 13.5
+    "cameraMultiplier": 13.5,
+    "source": "NASA Hubble / ESA",
+    "url": "https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/",
+    "asOf": "2026-12"
   },
   {
     "id": "triangulum",
@@ -578,7 +662,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "NASA Hubble / ESA",
+    "url": "https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-33/",
+    "asOf": "2026-12"
   },
   {
     "id": "sombrero-galaxy",
@@ -598,7 +685,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 13.5
+    "cameraMultiplier": 13.5,
+    "source": "NASA Hubble & JWST",
+    "url": "https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-104/",
+    "asOf": "2026-12"
   },
   {
     "id": "centaurus-a",
@@ -618,7 +708,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "NASA Chandra & Hubble",
+    "url": "https://chandra.harvard.edu/photo/category/galaxies.html",
+    "asOf": "2026-12"
   },
   {
     "id": "messier-87",
@@ -638,7 +731,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 2.65,
-    "cameraMultiplier": 13.5
+    "cameraMultiplier": 13.5,
+    "source": "Event Horizon Telescope (EHT)",
+    "url": "https://eventhorizontelescope.org/",
+    "asOf": "2026-12"
   },
   {
     "id": "great-attractor",
@@ -658,11 +754,14 @@
     "kind": "cluster",
     "imagery": "modeled",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.5
+    "cameraMultiplier": 9.5,
+    "source": "NASA / Extragalactic Database (NED)",
+    "url": "https://ned.ipac.caltech.edu/",
+    "asOf": "2026-12"
   },
   {
     "id": "bootes-void",
-    "name": "Bo\u00f6tes Void (The Great Nothing)",
+    "name": "Boötes Void (The Great Nothing)",
     "tier": 4,
     "size": 9.5,
     "position": [
@@ -678,7 +777,10 @@
     "kind": "void",
     "imagery": "modeled",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.5
+    "cameraMultiplier": 9.5,
+    "source": "NASA / Extragalactic Database (NED)",
+    "url": "https://ned.ipac.caltech.edu/",
+    "asOf": "2026-12"
   },
   {
     "id": "shapley-supercluster",
@@ -698,7 +800,10 @@
     "kind": "cluster",
     "imagery": "modeled",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.5
+    "cameraMultiplier": 9.5,
+    "source": "NASA / Extragalactic Database (NED)",
+    "url": "https://ned.ipac.caltech.edu/",
+    "asOf": "2026-12"
   },
   {
     "id": "el-gordo",
@@ -718,7 +823,10 @@
     "kind": "galaxy",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.5
+    "cameraMultiplier": 9.5,
+    "source": "NASA JWST & Chandra",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   },
   {
     "id": "smacs-0723",
@@ -738,7 +846,10 @@
     "kind": "cluster",
     "imagery": "observed",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "NASA JWST First Deep Field",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   },
   {
     "id": "ton-618",
@@ -758,7 +869,10 @@
     "kind": "black-hole",
     "imagery": "illustrative",
     "haloMultiplier": 2.65,
-    "cameraMultiplier": 13.5
+    "cameraMultiplier": 13.5,
+    "source": "SDSS / NASA NED",
+    "url": "https://ned.ipac.caltech.edu/",
+    "asOf": "2026-12"
   },
   {
     "id": "earendel",
@@ -778,7 +892,10 @@
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 9.0
+    "cameraMultiplier": 9.0,
+    "source": "NASA Hubble & JWST",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   },
   {
     "id": "gn-z11",
@@ -798,6 +915,9 @@
     "kind": "galaxy",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
-    "cameraMultiplier": 7.5
+    "cameraMultiplier": 7.5,
+    "source": "NASA JWST & Hubble",
+    "url": "https://science.nasa.gov/missions/webb/",
+    "asOf": "2026-12"
   }
 ]

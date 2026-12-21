@@ -59,7 +59,7 @@ window.runCinematicTierSweep = function(tier, durationMs) {
 
   // Plain-language tooltips & aria-labels for mission-control HUD abbreviations
   const tooltips = {
-    "btn-cosmic-tour": "Guided Tour — Start or pause the narrated 44-stop journey",
+    "btn-cosmic-tour": "Guided Tour — Start or pause the narrated cosmic journey",
     "btn-cosmic-web": "Cosmic Web — Toggle large-scale galaxy filaments",
     "btn-orbits": "Orbits — Toggle planetary and stellar orbital paths",
     "btn-toggle-labels": "Labels — Show or hide object name labels",
