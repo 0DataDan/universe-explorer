@@ -685,7 +685,7 @@
         }
 
         // -------------------------------------------------------------------
-        // OPTION 3: Ecliptic Wave Horizon
+        // UNIFIED ECLIPTIC DISSOLUTION (Single-Entity NOVA -> Galactic Disk)
         // -------------------------------------------------------------------
         let stopHorizonWave = null;
         if (warpCanvas && svgEl) {
@@ -706,178 +706,178 @@
             ? portalRect.top + portalRect.height * 0.5
             : svgRect.top + 72.5 * scaleY;
 
-          // 1. Build 3D-tilted monochrome ecliptic particle plane (GravityWave.mov angle)
-          const planeParticles = [];
-          const maxR = Math.hypot(w, h) * 0.78;
-          const rings = 20;
-          for (let rIdx = 1; rIdx <= rings; rIdx++) {
-            const normR = rIdx / rings;
-            const baseRadius = 34 + Math.pow(normR, 1.15) * maxR;
-            const ptsInRing = Math.floor(18 + normR * 52);
-            for (let j = 0; j < ptsInRing; j++) {
-              const theta = (j / ptsInRing) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
-              const radius = baseRadius + (Math.random() - 0.5) * 18;
-              planeParticles.push({
-                r: radius,
-                theta,
-                size: 1.2 + (1 - normR) * 1.3,
-                baseAlpha: 0.14 + (1 - normR) * 0.44
-              });
-            }
-          }
+          const maxR = Math.hypot(w, h) * 0.72;
+          const tiltY0 = 0.36;
+          const planeRot0 = -0.12;
+          const cosR0 = Math.cos(-planeRot0);
+          const sinR0 = Math.sin(-planeRot0);
 
-          // 2. Sample NOVA SVG strokes so the passing wave scatters them into deep-space stars
-          const letterParticles = [];
-          const pathIds = ["nova-base-n", "nova-svg-o-top", "nova-svg-o-bot", "nova-base-v", "nova-base-a"];
-          pathIds.forEach((id) => {
-            const el = document.getElementById(id);
-            if (!el || typeof el.getTotalLength !== "function") return;
-            const len = el.getTotalLength();
-            const count = Math.max(52, Math.floor(len / 2.4));
-            for (let k = 0; k <= count; k++) {
-              const pt = el.getPointAtLength((k / count) * len);
-              const sx = svgRect.left + pt.x * scaleX;
-              const sy = svgRect.top + pt.y * scaleY;
-              const dx = sx - cx;
-              const dy = sy - cy;
-              const dist = Math.hypot(dx, dy);
-              const ang = Math.atan2(dy, dx);
-              letterParticles.push({
-                x: sx,
-                y: sy,
-                ox: sx,
-                oy: sy,
-                dist,
-                ang,
-                vx: Math.cos(ang) * (1.2 + Math.random() * 2.4) + (Math.random() - 0.5) * 1.1,
-                vy: Math.sin(ang) * (0.7 + Math.random() * 1.5) - (0.5 + Math.random() * 1.4),
-                size: 1.15 + Math.random() * 0.85,
-                alpha: 0.96,
-                released: false,
-                releaseTime: 0
-              });
-            }
-          });
+          // Single unified particle population born strictly from NOVA's geometry
+          const particles = [];
 
-          // Sample the dot inside 'A'
-          const dotCx = svgRect.left + 657.5 * scaleX;
-          const dotCy = svgRect.top + 71.5 * scaleY;
-          const dotRad = 11.5 * scaleX;
-          for (let k = 0; k < 28; k++) {
-            const a = (k / 28) * Math.PI * 2;
-            const rr = Math.sqrt(Math.random()) * dotRad;
-            const sx = dotCx + Math.cos(a) * rr;
-            const sy = dotCy + Math.sin(a) * rr;
+          function addEntityParticle(sx, sy, isCorona) {
             const dx = sx - cx;
             const dy = sy - cy;
-            const dist = Math.hypot(dx, dy);
-            const ang = Math.atan2(dy, dx);
-            letterParticles.push({
-              x: sx,
-              y: sy,
+            const screenDist = Math.hypot(dx, dy);
+
+            // Inverse-project screen coords into the initial tilted ecliptic plane
+            // so forward projection at t=0 lands on the exact SVG pixel (zero snap)
+            const ux = dx * cosR0 - dy * sinR0;
+            const uy = dx * sinR0 + dy * cosR0;
+            const planeY = uy / tiltY0;
+            const initR = Math.max(4, Math.hypot(ux, planeY));
+            const initAng = Math.atan2(planeY, ux);
+
+            // Continuous power-law radial spread: inner core -> spiral arms -> outer rim (no moat)
+            const u = Math.random();
+            const radialReach = (isCorona ? 110 : 75) + Math.pow(u, 1.45) * (maxR * 0.92);
+            const targetR = Math.max(initR + 28, initR * 0.55 + radialReach);
+
+            particles.push({
               ox: sx,
               oy: sy,
-              dist,
-              ang,
-              vx: Math.cos(ang) * (1.5 + Math.random() * 2.2),
-              vy: Math.sin(ang) * (0.8 + Math.random() * 1.3) - 0.9,
-              size: 1.2 + Math.random() * 0.7,
-              alpha: 0.96,
+              screenDist,
+              initR,
+              curR: initR,
+              targetR,
+              ang: initAng,
+              size: isCorona
+                ? 0.9 + Math.random() * 1.15
+                : 1.1 + Math.random() * 0.95,
+              baseAlpha: isCorona ? 0.68 : 0.96,
+              alpha: isCorona ? 0.0 : 0.96,
+              isCorona,
+              orbitJitter: 0.86 + Math.random() * 0.28,
+              wavePhase: (Math.random() - 0.5) * 0.45,
               released: false,
               releaseTime: 0
             });
           }
 
-          // Smoothly crossfade SVG wordmark into canvas particles (zero dotted-line snap)
-          svgEl.style.transition = "opacity 0.24s ease-out";
+          // 1. Sample NOVA SVG strokes densely + subtle corona motes on the same strokes
+          const pathIds = ["nova-base-n", "nova-svg-o-top", "nova-svg-o-bot", "nova-base-v", "nova-base-a"];
+          pathIds.forEach((id) => {
+            const el = document.getElementById(id);
+            if (!el || typeof el.getTotalLength !== "function") return;
+            const len = el.getTotalLength();
+            const count = Math.max(68, Math.floor(len / 1.75));
+            for (let k = 0; k <= count; k++) {
+              const pt = el.getPointAtLength((k / count) * len);
+              const sx = svgRect.left + pt.x * scaleX;
+              const sy = svgRect.top + pt.y * scaleY;
+              addEntityParticle(sx, sy, false);
+
+              // Emit a companion dust mote directly from the stroke as the wave sweeps past
+              if (k % 3 === 0) {
+                const jAng = Math.random() * Math.PI * 2;
+                const jRad = 1.5 + Math.random() * 7.5;
+                addEntityParticle(sx + Math.cos(jAng) * jRad, sy + Math.sin(jAng) * jRad, true);
+              }
+            }
+          });
+
+          // 2. Sample the dot inside 'A'
+          const dotCx = svgRect.left + 657.5 * scaleX;
+          const dotCy = svgRect.top + 71.5 * scaleY;
+          const dotRad = 11.5 * scaleX;
+          for (let k = 0; k < 36; k++) {
+            const a = (k / 36) * Math.PI * 2;
+            const rr = Math.sqrt(Math.random()) * dotRad;
+            addEntityParticle(dotCx + Math.cos(a) * rr, dotCy + Math.sin(a) * rr, false);
+          }
+
+          // Seamlessly hand off SVG wordmark to the unified canvas particles
+          svgEl.style.transition = "opacity 0.22s ease-out";
           svgEl.style.opacity = "0";
-          setTimeout(() => { svgEl.style.visibility = "hidden"; }, 260);
+          setTimeout(() => { svgEl.style.visibility = "hidden"; }, 240);
           if (splashContainer) splashContainer.style.pointerEvents = "none";
 
           const duration = 4200;
           const startTime = performance.now();
+          let lastTime = startTime;
           let rafId = null;
 
           function renderHorizon(now) {
             const elapsed = now - startTime;
+            const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+            lastTime = now;
+
             const p = Math.min(1.0, elapsed / duration);
             const easeOut = 1 - Math.pow(1 - p, 3);
 
             ctx.clearRect(0, 0, w, h);
 
-            // Single dramatic spiral wave crest expanding from O across the tilted ecliptic plane
-            const waveFront = p * maxR * 1.38;
-            const bandWidth = 105;
-            const planeIn = Math.min(1.0, p / 0.16);
-            const planeOut = p > 0.56 ? Math.max(0, 1.0 - (p - 0.56) / 0.44) : 1.0;
+            // Wave sweeps outward from the center of 'O', releasing NOVA into one continuous disk
+            const maxLetterDist = Math.max(svgRect.width * 0.72, 260);
+            const waveFront = Math.pow(p, 0.82) * (maxLetterDist * 2.25);
 
-            // Slight tilt toward the 3D Solar System's ecliptic plane
-            const tiltY = 0.34 + 0.08 * easeOut;
-            const planeRot = -0.14 + 0.14 * easeOut;
+            // Gentle alignment into the 3D Solar System's ecliptic plane
+            const tiltY = tiltY0 + 0.06 * easeOut;
+            const planeRot = planeRot0 + 0.12 * easeOut;
             const cosR = Math.cos(planeRot);
             const sinR = Math.sin(planeRot);
 
-            for (let k = 0; k < planeParticles.length; k++) {
-              const pt = planeParticles[k];
-              const spiralOffset = Math.sin(pt.theta * 2.0 - p * 4.5) * 32;
-              const distFromFront = pt.r - (waveFront + spiralOffset);
-              const crest = Math.exp(-(distFromFront * distFromFront) / (bandWidth * bandWidth));
+            // Unified fade-out as the 3D Solar System camera sweeps in
+            const globalFade = p > 0.56 ? Math.max(0, 1.0 - Math.pow((p - 0.56) / 0.44, 1.35)) : 1.0;
 
-              // Local 3D-tilted plane coords with vertical wave lift
-              const lx = Math.cos(pt.theta + p * 0.28) * pt.r;
-              const ly = Math.sin(pt.theta + p * 0.28) * pt.r * tiltY - crest * 34;
+            for (let k = 0; k < particles.length; k++) {
+              const pt = particles[k];
 
-              // Subtle horizon roll alignment
-              const px = cx + lx * cosR - ly * sinR;
-              const py = cy + lx * sinR + ly * cosR;
-
-              const alpha = (pt.baseAlpha * 0.55 + crest * 0.72) * planeIn * planeOut;
-              if (alpha <= 0.012 || px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
-
-              const sz = pt.size + crest * 1.6;
-              ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, alpha).toFixed(2)})`;
-              ctx.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz);
-            }
-
-            // Capture letter particles into the same 3D-tilted spiral orbital wave (zero NOVA ghost trail)
-            for (let k = 0; k < letterParticles.length; k++) {
-              const lp = letterParticles[k];
-              if (!lp.released && waveFront >= lp.dist * 0.78) {
-                lp.released = true;
-                lp.releaseTime = elapsed;
-                lp.curR = lp.dist;
-                lp.curAng = lp.ang;
-                lp.spinSpeed = 0.018 + Math.random() * 0.022;
-                lp.radialDrift = 0.9 + Math.random() * 1.8;
+              if (!pt.released && waveFront >= pt.screenDist * 0.82) {
+                pt.released = true;
+                pt.releaseTime = elapsed;
               }
 
-              let drawX = lp.x;
-              let drawY = lp.y;
-              if (lp.released) {
-                const dt = Math.min(1.0, (elapsed - lp.releaseTime) / 1900);
-                const easeIn = dt * dt;
+              let drawX = pt.ox;
+              let drawY = pt.oy;
+              let drawAlpha = pt.alpha;
+              let drawSize = pt.size;
 
-                // Swirl into the tilted ecliptic plane & expand with the wave crest
-                lp.curAng += lp.spinSpeed * (1.0 + dt * 1.8);
-                lp.curR += lp.radialDrift * (1.0 + easeIn * 2.6);
+              if (pt.released) {
+                const ageMs = elapsed - pt.releaseTime;
+                const tRel = Math.min(1.0, ageMs / 2800);
+                // Smooth cubic ease-out for radial expansion (no abrupt kick or hard stop)
+                const radialEase = 1 - Math.pow(1 - tRel, 2.6);
+                pt.curR = pt.initR + (pt.targetR - pt.initR) * radialEase;
 
-                const spiralLift = Math.sin(lp.curAng * 2.0 - p * 5.0) * 24 * dt;
-                const lx = Math.cos(lp.curAng) * lp.curR;
-                const ly = Math.sin(lp.curAng) * lp.curR * tiltY - spiralLift;
-                const targetX = cx + lx * cosR - ly * sinR;
-                const targetY = cy + lx * sinR + ly * cosR;
+                // Unified differential (Keplerian-style) orbital velocity: inner core swirls smoothly faster
+                const ramp = Math.min(1.0, ageMs / 320);
+                const smoothRamp = ramp * ramp * (3 - 2 * ramp);
+                const omega = (1.32 / (1.0 + pt.curR / 210.0)) * pt.orbitJitter;
+                pt.ang += omega * dtSec * smoothRamp;
 
-                // Smoothly blend from the original letter position into the swirling wave
-                const blend = Math.min(1.0, dt * 3.2);
-                drawX = lp.ox + (targetX - lp.ox) * blend;
-                drawY = lp.oy + (targetY - lp.oy) * blend;
-                lp.alpha = Math.max(0, 0.96 * (1.0 - Math.pow(dt, 1.6)));
+                // Subtle shared wave crest right after release
+                const crestEnv = Math.exp(-Math.pow((ageMs - 260) / 340, 2));
+                const spiralLift = Math.sin(pt.ang * 2.0 - p * 5.2 + pt.wavePhase) * 20.0 * smoothRamp * (1.0 - tRel * 0.45);
+                const verticalKick = crestEnv * 14.0;
+
+                const lx = Math.cos(pt.ang) * pt.curR;
+                const ly = Math.sin(pt.ang) * pt.curR * tiltY - spiralLift - verticalKick;
+
+                drawX = cx + lx * cosR - ly * sinR;
+                drawY = cy + lx * sinR + ly * cosR;
+
+                // Corona motes bloom in smoothly right as the wave lifts them off the letters
+                const coronaIn = pt.isCorona ? Math.min(1.0, ageMs / 220) : 1.0;
+                const radialDim = Math.max(0.28, 1.0 - (pt.curR / (maxR * 1.15)) * 0.62);
+                const crestBoost = crestEnv * 0.25;
+                drawAlpha = Math.min(0.98, (pt.baseAlpha * radialDim + crestBoost) * coronaIn * globalFade);
+                drawSize = pt.size * (1.0 + crestEnv * 0.35) * (0.78 + 0.22 * radialDim);
+              } else {
+                // Pre-release: keep primary NOVA strokes crisp; corona stays invisible until touched
+                drawAlpha = pt.isCorona ? 0.0 : pt.baseAlpha * globalFade;
               }
 
-              if (lp.alpha <= 0.01) continue;
-              const lsz = lp.size * (lp.released ? 1.45 : 1.35);
-              ctx.fillStyle = `rgba(255, 255, 255, ${lp.alpha.toFixed(2)})`;
-              ctx.fillRect(drawX - lsz * 0.5, drawY - lsz * 0.5, lsz, lsz);
+              if (drawAlpha <= 0.012 || drawX < -8 || drawX > w + 8 || drawY < -8 || drawY > h + 8) continue;
+
+              ctx.fillStyle = `rgba(255, 255, 255, ${drawAlpha.toFixed(3)})`;
+              if (drawSize >= 1.55) {
+                ctx.beginPath();
+                ctx.arc(drawX, drawY, drawSize * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+              } else {
+                ctx.fillRect(drawX - drawSize * 0.5, drawY - drawSize * 0.5, drawSize, drawSize);
+              }
             }
 
             if (p < 1.0) {
