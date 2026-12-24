@@ -26,49 +26,304 @@ function createRoundParticleTexture() {
 function buildUniformCelestialSkybox() {
       engine.celestialSkyboxGroup = new THREE.Group();
 
-      const starCount = 20000;
+      // Galactic-to-Ecliptic inclination (~60.2 deg) oriented so the band sweeps across the default view
+      const galacticQuat = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0.38, -0.35, 0.62, 'YXZ')
+      );
+      const invGalacticMat = new THREE.Matrix3().setFromMatrix4(
+        new THREE.Matrix4().makeRotationFromQuaternion(galacticQuat.clone().invert())
+      );
+
+      // 1. Procedural Observatory Sky Dome: subtle 3D fBm Milky Way band + Great Rift dust lane
+      const domeGeo = new THREE.SphereGeometry(500, 48, 32);
+      const domeMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uInvGalacticMat: { value: invGalacticMat },
+          uGalacticFade: { value: 1.0 }
+        },
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vDir;
+          uniform mat3 uInvGalacticMat;
+          uniform float uGalacticFade;
+
+          float hash31(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z);
+          }
+
+          float noise3(vec3 x) {
+            vec3 i = floor(x);
+            vec3 f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
+                  mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                  mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+              f.z
+            );
+          }
+
+          float fbm(vec3 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+              v += a * noise3(p);
+              p = p * 2.04 + vec3(13.7, -7.3, 5.1);
+              a *= 0.5;
+            }
+            return v;
+          }
+
+          void main() {
+            // Rotate view ray into galactic coordinates (100% locked to starfield quaternion)
+            vec3 g = normalize(uInvGalacticMat * normalize(vDir));
+
+            float lat = abs(g.y);
+            // Wide diffuse galactic haze + tighter star-cloud core band
+            float wideBand = exp(-lat * lat * 9.0);
+            float coreBand = exp(-lat * lat * 32.0);
+
+            // Multi-scale turbulent starlight clouds & dark Great Rift dust lane
+            float clouds = fbm(g * 3.8 + vec3(0.0, g.y * 2.4, 0.0));
+            float fineDetail = fbm(g * 10.5 + vec3(4.2, -1.8, 2.7));
+            float dustNoise = fbm(g * 6.5 + vec3(-3.1, 1.4, 7.9));
+            float rift = smoothstep(0.44, 0.70, dustNoise) * exp(-lat * lat * 62.0);
+
+            // Subtle warmer Galactic Center direction
+            float coreDir = pow(max(0.0, dot(normalize(vec3(g.x, g.y * 0.4, g.z)), normalize(vec3(0.22, 0.0, -0.97)))), 2.8);
+
+            // Deep obsidian base -> muted dark-teal/indigo outer band -> faint warm core
+            vec3 baseSpace = vec3(0.005, 0.009, 0.020);
+            vec3 outerNebula = vec3(0.036, 0.078, 0.122);
+            vec3 midClouds = vec3(0.078, 0.126, 0.182);
+            vec3 bulgeTint = vec3(0.175, 0.138, 0.095);
+
+            float nebulaMask = wideBand * (0.38 + 0.62 * clouds) + coreBand * fineDetail * 0.75;
+            vec3 col = baseSpace;
+            col += outerNebula * nebulaMask * 0.95;
+            col += midClouds * coreBand * smoothstep(0.30, 0.76, clouds) * 0.85;
+            col += bulgeTint * coreBand * coreDir * (0.45 + 0.55 * fineDetail) * 0.72;
+
+            // Carve crisp dark Great Rift dust filaments across the galactic equator
+            col *= (1.0 - rift * 0.65);
+
+            // Ultra-faint high-latitude deep-space dust variation
+            col += vec3(0.006, 0.011, 0.020) * smoothstep(0.45, 0.84, clouds) * (1.0 - wideBand * 0.6);
+
+            // Fade Milky Way band and deep-sky haze smoothly to true void upon exiting the galaxy
+            col *= uGalacticFade;
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+        side: THREE.BackSide,
+        depthTest: false,
+        depthWrite: false
+      });
+
+      const skyDome = new THREE.Mesh(domeGeo, domeMat);
+      skyDome.renderOrder = -100;
+      skyDome.frustumCulled = false;
+      skyDome.raycast = () => {};
+      engine.celestialSkyboxDomeMat = domeMat;
+      engine.celestialSkyboxGroup.add(skyDome);
+
+      // 2. Multi-Magnitude Observatory Starfield (24,000 stars: galactic band + full sky)
+      const starCount = 24000;
       const geo = new THREE.BufferGeometry();
       const pos = new Float32Array(starCount * 3);
       const col = new Float32Array(starCount * 3);
+      const sizes = new Float32Array(starCount);
+      const alphas = new Float32Array(starCount);
+      const phases = new Float32Array(starCount);
+      const isGalactic = new Float32Array(starCount);
 
-      for (let i = 0; i < starCount * 3; i += 3) {
-        const radius = 38000.0;
-        const u = Math.random();
-        const v = Math.random();
-        const theta = u * 2.0 * Math.PI;
-        const phi = Math.acos(2.0 * v - 1.0);
+      const radius = 480.0;
+      const tmpVec = new THREE.Vector3();
 
-        pos[i] = radius * Math.sin(phi) * Math.cos(theta);
-        pos[i + 1] = radius * Math.sin(phi) * Math.sin(theta);
-        pos[i + 2] = radius * Math.cos(phi);
+      for (let i = 0; i < starCount; i++) {
+        const i3 = i * 3;
+        const inGalacticPlane = i < starCount * 0.54;
 
-        const tint = Math.random();
-        if (tint > 0.82) {
-          col[i] = 0.65; col[i+1] = 0.85; col[i+2] = 1.0;
-        } else if (tint < 0.20) {
-          col[i] = 1.0; col[i+1] = 0.82; col[i+2] = 0.60;
+        let gx, gy, gz;
+        if (inGalacticPlane) {
+          // Gaussian concentration along the Milky Way equator
+          const lon = Math.random() * Math.PI * 2;
+          const u1 = Math.max(1e-6, Math.random());
+          const u2 = Math.random();
+          const gauss = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+          const lat = Math.max(-1.25, Math.min(1.25, gauss * 0.17));
+          const cosLat = Math.cos(lat);
+          gx = Math.cos(lon) * cosLat;
+          gy = Math.sin(lat);
+          gz = Math.sin(lon) * cosLat;
         } else {
-          col[i] = 0.92; col[i+1] = 0.94; col[i+2] = 0.98;
+          // Isotropic all-sky background
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          gx = Math.sin(phi) * Math.cos(theta);
+          gy = Math.cos(phi);
+          gz = Math.sin(phi) * Math.sin(theta);
+        }
+
+        // Rotate galactic star direction into ecliptic world space
+        tmpVec.set(gx, gy, gz).applyQuaternion(galacticQuat).multiplyScalar(radius);
+        pos[i3] = tmpVec.x;
+        pos[i3 + 1] = tmpVec.y;
+        pos[i3 + 2] = tmpVec.z;
+
+        // Realistic stellar magnitude hierarchy (power-law brightness & size)
+        const mag = Math.random();
+        let sz, alpha;
+        if (mag > 0.972) {
+          // ~2.8% bright observatory anchor stars with soft radial halo
+          sz = 3.2 + Math.random() * 2.1;
+          alpha = 0.84 + Math.random() * 0.16;
+        } else if (mag > 0.82) {
+          // ~15% crisp medium stars
+          sz = 1.9 + Math.random() * 1.1;
+          alpha = 0.55 + Math.random() * 0.30;
+        } else {
+          // ~82% faint pinpoint background starlight
+          sz = 1.0 + Math.random() * 0.85;
+          alpha = 0.18 + Math.random() * 0.36;
+        }
+        sizes[i] = sz;
+        alphas[i] = alpha;
+        phases[i] = Math.random() * Math.PI * 2;
+        isGalactic[i] = inGalacticPlane ? 1.0 : 0.0;
+
+        // Blackbody spectral temperature tints (O/B blue-white, A/F white, G ivory, K/M warm amber)
+        const spec = Math.random();
+        if (spec < 0.16) {
+          col[i3] = 0.68; col[i3 + 1] = 0.84; col[i3 + 2] = 1.00; // O/B blue-white
+        } else if (spec < 0.48) {
+          col[i3] = 0.90; col[i3 + 1] = 0.95; col[i3 + 2] = 1.00; // A/F crisp white
+        } else if (spec < 0.78) {
+          col[i3] = 1.00; col[i3 + 1] = 0.97; col[i3 + 2] = 0.90; // G solar ivory
+        } else {
+          col[i3] = 1.00; col[i3 + 1] = 0.82; col[i3 + 2] = 0.64; // K/M pale amber
         }
       }
 
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+      geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+      geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+      geo.setAttribute('aIsGalactic', new THREE.BufferAttribute(isGalactic, 1));
 
-      const mat = new THREE.PointsMaterial({
-        size: 1.1,
-        sizeAttenuation: false,
-        map: createRoundParticleTexture(),
-        vertexColors: true,
+      const starMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0.0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+          uGalacticFade: { value: 1.0 },
+          uDeepFieldFade: { value: 1.0 }
+        },
+        vertexShader: `
+          attribute float aSize;
+          attribute float aAlpha;
+          attribute float aPhase;
+          attribute float aIsGalactic;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          uniform float uGalacticFade;
+          uniform float uDeepFieldFade;
+          varying vec3 vColor;
+          varying float vAlpha;
+          varying float vHalo;
+
+          void main() {
+            vColor = color;
+            float shimmer = 0.90 + 0.10 * sin(uTime * 1.15 + aPhase);
+            float scaleFade = mix(uDeepFieldFade, uGalacticFade, aIsGalactic);
+            vAlpha = aAlpha * shimmer * scaleFade;
+            vHalo = smoothstep(2.4, 4.5, aSize);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            gl_Position.z = gl_Position.w * 0.9999;
+            gl_PointSize = aSize * uPixelRatio;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vAlpha;
+          varying float vHalo;
+
+          void main() {
+            vec2 uv = gl_PointCoord - vec2(0.5);
+            float d = length(uv);
+            if (d > 0.5) discard;
+
+            float core = exp(-d * d * 26.0);
+            float halo = exp(-d * d * 7.5) * 0.42 * vHalo;
+            float alpha = clamp((core + halo) * vAlpha, 0.0, 1.0);
+            gl_FragColor = vec4(vColor * (1.0 + core * 0.25), alpha);
+          }
+        `,
         transparent: true,
-        opacity: 0.75,
+        vertexColors: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: true,
         depthWrite: false
       });
 
-      const pts = new THREE.Points(geo, mat);
+      const pts = new THREE.Points(geo, starMat);
+      pts.renderOrder = -99;
+      pts.frustumCulled = false;
       pts.raycast = () => {};
       engine.celestialSkyboxGroup.add(pts);
+      engine.celestialSkyboxStarMat = starMat;
       engine.scene.add(engine.celestialSkyboxGroup);
+
+      // 3. Subtle Inner Solar System Zodiacal Dust Glow (warm ecliptic presence around the Sun)
+      const zGeo = new THREE.PlaneGeometry(110, 110);
+      const zMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vUv;
+          uniform float uOpacity;
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r > 1.0) discard;
+            float inner = exp(-r * r * 16.0) * 0.19;
+            float outer = exp(-r * r * 4.2) * 0.042;
+            vec3 col = mix(vec3(0.75, 0.42, 0.14), vec3(1.0, 0.68, 0.28), exp(-r * 3.2));
+            float alpha = (inner + outer) * smoothstep(1.0, 0.55, r) * uOpacity;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      const zodiacalPlane = new THREE.Mesh(zGeo, zMat);
+      zodiacalPlane.rotation.x = -Math.PI / 2;
+      zodiacalPlane.position.set(0, -0.35, 0);
+      zodiacalPlane.raycast = () => {};
+      engine.zodiacalGlowMesh = zodiacalPlane;
+      engine.zodiacalGlowMat = zMat;
+      engine.scene.add(zodiacalPlane);
     }
 
 function createProceduralTexture(type) {

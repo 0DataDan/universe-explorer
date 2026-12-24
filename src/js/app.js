@@ -1305,6 +1305,37 @@ function animate(time = performance.now()) {
       if (engine.milkyWayGroup) engine.milkyWayGroup.rotation.y += 0.0006;
       if (engine.triangulumGroup) engine.triangulumGroup.rotation.y += 0.0007;
 
+      if (engine.celestialSkyboxGroup && engine.camera) {
+        engine.celestialSkyboxGroup.position.copy(engine.camera.position);
+        const skyDist = engine.camera.position.length();
+
+        // Fade Milky Way band & galactic stars out smoothly as camera exits the Milky Way (380 -> 1400)
+        const galT = Math.max(0.0, Math.min(1.0, (skyDist - 380.0) / 1020.0));
+        const galFade = 1.0 - (galT * galT * (3.0 - 2.0 * galT));
+
+        // Dim isotropic background stars into subtle deep-field specks in intergalactic space & outside CMB
+        const webT = Math.max(0.0, Math.min(1.0, (skyDist - 1400.0) / 5200.0));
+        const cmbT = Math.max(0.0, Math.min(1.0, (skyDist - 10000.0) / 12000.0));
+        const deepFade = (1.0 - 0.72 * (webT * webT * (3.0 - 2.0 * webT))) * (1.0 - 0.75 * (cmbT * cmbT * (3.0 - 2.0 * cmbT)));
+
+        if (engine.celestialSkyboxDomeMat && engine.celestialSkyboxDomeMat.uniforms) {
+          engine.celestialSkyboxDomeMat.uniforms.uGalacticFade.value = galFade;
+        }
+        if (engine.celestialSkyboxStarMat && engine.celestialSkyboxStarMat.uniforms) {
+          engine.celestialSkyboxStarMat.uniforms.uTime.value = timeSec;
+          engine.celestialSkyboxStarMat.uniforms.uGalacticFade.value = galFade;
+          engine.celestialSkyboxStarMat.uniforms.uDeepFieldFade.value = deepFade;
+        }
+      }
+      if (engine.zodiacalGlowMat && engine.camera) {
+        const camDist = engine.camera.position.length();
+        const nearFade = Math.max(0.0, Math.min(1.0, (camDist - 12.0) / 14.0));
+        const farFade = Math.max(0.0, Math.min(1.0, 1.0 - (camDist - 55.0) / 140.0));
+        const zFade = nearFade * farFade;
+        engine.zodiacalGlowMat.uniforms.uOpacity.value = zFade;
+        if (engine.zodiacalGlowMesh) engine.zodiacalGlowMesh.visible = zFade > 0.01;
+      }
+
       if (engine.cmbSphere) {
         engine.cmbSphere.rotation.y += 0.00015;
         updateCMBThermalAcoustics(timeSec);

@@ -243,11 +243,25 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
     }
   }
 
+  if (!Array.isArray(window._novaExtraOrbitLines)) window._novaExtraOrbitLines = [];
+
   sc.traverse(function(obj) {
     if ((obj.isLine || obj.isLineLoop) && obj.geometry && !obj.userData._orbitDepthUpgradedV2) {
       if (obj.geometry.boundingSphere === null) obj.geometry.computeBoundingSphere();
       const bRad = (obj.geometry.boundingSphere && obj.geometry.boundingSphere.radius) ? obj.geometry.boundingSphere.radius : 0;
-      if (bRad < 2.0 || bRad > 135.0) return;
+      if (bRad < 2.0 || bRad > 135.0) {
+        if (
+          bRad >= 0.4 && bRad <= 420.0 &&
+          obj.material && !obj.material.isShaderMaterial &&
+          !obj.userData._extraOrbitTracked
+        ) {
+          obj.userData._extraOrbitTracked = true;
+          const baseOp = typeof obj.material.opacity === "number" ? obj.material.opacity : 1.0;
+          obj.material.transparent = true;
+          window._novaExtraOrbitLines.push({ line: obj, baseOpacity: baseOp, radius: bRad });
+        }
+        return;
+      }
 
       obj.userData._orbitDepthUpgradedV2 = true;
 
@@ -269,7 +283,8 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
         uniforms: {
           uLineColor: { value: baseLineCol },
           uPlanetPos: { value: new THREE.Vector3(bRad, 0, 0) },
-          uHasPlanet: { value: matchedPlanet ? 1.0 : 0.0 }
+          uHasPlanet: { value: matchedPlanet ? 1.0 : 0.0 },
+          uFocusFade: { value: 1.0 }
         },
         vertexShader: [
           "#include <common>",
@@ -288,6 +303,7 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
           "uniform vec3 uLineColor;",
           "uniform vec3 uPlanetPos;",
           "uniform float uHasPlanet;",
+          "uniform float uFocusFade;",
           "varying vec3 vWorldPos;",
           "void main() {",
           "  #include <logdepthbuf_fragment>",
@@ -308,7 +324,7 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
           "  float sunCloseFade = smoothstep(4.5, 13.5, sunToCam);",
           "  float lensCloseFade = smoothstep(0.6, 2.8, distToCam);",
           "  vec3 finalCol = mix(vec3(0.75, 0.82, 0.92), uLineColor, 0.45 + trailBoost * 0.55);",
-          "  float finalAlpha = (baseAlpha + trailBoost) * macroFade * sunCloseFade * lensCloseFade;",
+          "  float finalAlpha = (baseAlpha + trailBoost) * macroFade * sunCloseFade * lensCloseFade * uFocusFade;",
           "  if (finalAlpha <= 0.01) discard;",
           "  gl_FragColor = vec4(finalCol, finalAlpha);",
           "}"
@@ -324,7 +340,7 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
   });
 }
 
-export function initAndStepNovaDepthEngine(sc, cam, celObjs, isSunFocusedOrZoomed) {
+export function initAndStepNovaDepthEngine(sc, cam, celObjs, isSunFocusedOrZoomed, focusTargetMesh = null, otherOrbitFade = 1.0, ownOrbitFade = 1.0) {
   if (!sc || !cam || !celObjs || celObjs.length < 8) return;
   if (!window._texturesInitialized) return;
 
@@ -377,9 +393,29 @@ export function initAndStepNovaDepthEngine(sc, cam, celObjs, isSunFocusedOrZoome
   const pWorld = new THREE.Vector3();
   for (let i = 0; i < window._novaOrbitShaderLines.length; i++) {
     const item = window._novaOrbitShaderLines[i];
-    if (item.line && item.planetMesh && item.line.material && item.line.material.uniforms) {
-      item.planetMesh.getWorldPosition(pWorld);
-      item.line.material.uniforms.uPlanetPos.value.copy(pWorld);
+    if (item.line && item.line.material && item.line.material.uniforms) {
+      if (item.planetMesh) {
+        item.planetMesh.getWorldPosition(pWorld);
+        item.line.material.uniforms.uPlanetPos.value.copy(pWorld);
+      }
+      if (item.line.material.uniforms.uFocusFade) {
+        const isOwn = Boolean(focusTargetMesh && item.planetMesh === focusTargetMesh);
+        item.line.material.uniforms.uFocusFade.value = isOwn ? ownOrbitFade : otherOrbitFade;
+      }
+    }
+  }
+
+  if (Array.isArray(window._novaExtraOrbitLines)) {
+    const focusId = focusTargetMesh && focusTargetMesh.userData
+      ? String(focusTargetMesh.userData.id || "").toLowerCase()
+      : "";
+    for (let i = 0; i < window._novaExtraOrbitLines.length; i++) {
+      const ex = window._novaExtraOrbitLines[i];
+      if (!ex.line || !ex.line.material) continue;
+      // Keep Moon orbit gently visible if inspecting Earth/Moon, fade all other trace lines cleanly
+      const isMoonOrbit = ex.radius < 2.0;
+      const keepGentle = isMoonOrbit && (focusId === "earth" || focusId === "moon");
+      ex.line.material.opacity = ex.baseOpacity * (keepGentle ? ownOrbitFade : otherOrbitFade);
     }
   }
 }
@@ -456,7 +492,31 @@ window._novaBeforeRender = function(sc, cam, celObjs, labelEntries, currentActiv
    sunRec && (sunRec.screenRadPx > 130 || sunRec.distToCam < 18.0)
  );
 
- initAndStepNovaDepthEngine(sc, cam, celObjs, isSunFocusedOrZoomed);
+ let focusRec = bodyRecords.find(function(b) { return b.isFocused && !b.isSun; }) || null;
+ if (!focusRec) {
+   const nearestBody = bodyRecords.find(function(b) { return !b.isSun && b.screenRadPx > 26; });
+   if (nearestBody) focusRec = nearestBody;
+ }
+
+ let otherOrbitFade = 1.0;
+ let ownOrbitFade = 1.0;
+ if (focusRec) {
+   const tOther = Math.max(0.0, Math.min(1.0, (focusRec.screenRadPx - 20.0) / 36.0));
+   otherOrbitFade = 1.0 - (tOther * tOther * (3.0 - 2.0 * tOther));
+
+   const tOwn = Math.max(0.0, Math.min(1.0, (focusRec.screenRadPx - 42.0) / 52.0));
+   ownOrbitFade = 1.0 - 0.88 * (tOwn * tOwn * (3.0 - 2.0 * tOwn));
+ }
+
+ initAndStepNovaDepthEngine(
+   sc,
+   cam,
+   celObjs,
+   isSunFocusedOrZoomed,
+   focusRec ? focusRec.mesh : null,
+   otherOrbitFade,
+   ownOrbitFade
+ );
 
  sc.traverse(function(obj) {
    if (!obj.visible || obj.isScene || obj.isCamera || obj.isLight || obj.isPoints) return;
