@@ -25,7 +25,7 @@ function escAttr(str) {
     .replace(/>/g, '&gt;');
 }
 
-function buildRouteHtml({ title, description, canonicalPath, image = `${SITE_ORIGIN}/nova-logo.png` }) {
+function buildRouteHtml({ title, description, canonicalPath, image = `${SITE_ORIGIN}/og-preview.jpg` }) {
   const canonicalUrl = `${SITE_ORIGIN}${canonicalPath}`;
   const ogBlock = [
     `  <title>${escAttr(title)}</title>`,
