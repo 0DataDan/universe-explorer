@@ -19,3 +19,5 @@ apply-nova-*.sh
 node_modules/
 dist/
 .vercel
+
+*.xcf
