@@ -655,14 +655,17 @@ function buildAsteroidBelt() {
         const TOTAL_ROCKS = 4200;
         const MAIN_COUNT = 2600;
 
-        // Craggy low-poly 3D rock geometry (12 faces, perturbed vertices)
-        const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+        // Smoothly sculpted organic asteroid boulder geometry (indexed for seamless smooth shading)
+        const rockGeo = new THREE.SphereGeometry(1.0, 14, 10);
         const posAttr = rockGeo.attributes.position;
         for (let i = 0; i < posAttr.count; i++) {
           const vx = posAttr.getX(i), vy = posAttr.getY(i), vz = posAttr.getZ(i);
-          const hash = Math.sin(vx * 12.9898 + vy * 78.233 + vz * 37.719) * 43758.5453;
-          const jitter = 0.72 + (hash - Math.floor(hash)) * 0.56;
-          posAttr.setXYZ(i, vx * jitter, vy * jitter * 0.82, vz * jitter);
+          const len = Math.hypot(vx, vy, vz) || 1.0;
+          const nx = vx / len, ny = vy / len, nz = vz / len;
+          const macro = fbm3D(nx * 1.45 + 2.1, ny * 1.45 - 1.3, nz * 1.45 + 0.7, 3);
+          const ridge = ridgedFbm3D(nx * 2.6 - 0.8, ny * 2.6 + 1.9, nz * 2.6 - 1.1, 2);
+          const radius = 0.72 + macro * 0.42 + (ridge - 0.5) * 0.14;
+          posAttr.setXYZ(i, nx * radius * 1.14, ny * radius * 0.78, nz * radius * 0.92);
         }
         rockGeo.computeVertexNormals();
 
@@ -712,6 +715,8 @@ function buildAsteroidBelt() {
         const gpuRockMat = new THREE.ShaderMaterial({
           uniforms: gpuBeltUniforms,
           vertexShader: `
+            #include <common>
+            #include <logdepthbuf_pars_vertex>
             attribute vec4 aOrbit;
             attribute vec4 aTumble;
             uniform float uTime;
@@ -734,19 +739,29 @@ function buildAsteroidBelt() {
               float theta = aOrbit.y + uTime * aOrbit.w;
               vec3 center = vec3(cos(theta) * r, aOrbit.z, sin(theta) * r);
 
+              // Per-instance triaxial proportions so nearby rocks never look identical
+              vec3 shapeScale = vec3(
+                0.78 + 0.44 * fract(sin(aOrbit.y * 19.1) * 43758.5453),
+                0.74 + 0.42 * fract(sin(aTumble.y * 37.3 + aOrbit.x) * 24634.6345),
+                0.78 + 0.44 * fract(sin(aTumble.z * 53.7 + aOrbit.y) * 19453.2134)
+              );
+
               mat3 tumbleMat = rotY(uTime * aTumble.z + aOrbit.y) * rotX(uTime * aTumble.y);
-              vec3 localPos = tumbleMat * (position * aTumble.x);
+              vec3 localPos = tumbleMat * (position * shapeScale * aTumble.x);
               vec3 worldPos = center + localPos;
 
               vWorldPos = worldPos;
-              vWorldNormal = normalize(tumbleMat * normal);
+              vWorldNormal = normalize(tumbleMat * (normal / shapeScale));
               vLocalPos = position + vec3(aOrbit.y * 3.7, aTumble.y * 5.1, aOrbit.x * 0.43);
               vAlbedo = aTumble.w;
 
               gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+              #include <logdepthbuf_vertex>
             }
           `,
           fragmentShader: `
+            #include <common>
+            #include <logdepthbuf_pars_fragment>
             varying vec3 vWorldNormal;
             varying vec3 vWorldPos;
             varying vec3 vLocalPos;
@@ -769,32 +784,31 @@ function buildAsteroidBelt() {
             }
 
             void main() {
-              // 3D procedural rocky grit + micro-crater pitting
-              vec3 p = vLocalPos * 4.5;
+              #include <logdepthbuf_fragment>
+              // Multi-scale procedural regolith pitting & mineral grit
+              vec3 p = vLocalPos * 4.2;
               float n1 = vNoise(p);
-              float n2 = vNoise(p * 2.7 + vec3(4.2, -1.9, 7.1));
-              float n3 = vNoise(p * 6.5 - vec3(2.3, 5.4, -3.1));
-              float craters = smoothstep(0.22, 0.48, n1 * 0.65 + n2 * 0.35);
+              float n2 = vNoise(p * 2.6 + vec3(4.2, -1.9, 7.1));
+              float n3 = vNoise(p * 6.2 - vec3(2.3, 5.4, -3.1));
+              float craters = smoothstep(0.24, 0.52, n1 * 0.65 + n2 * 0.35);
               float grit = n2 * 0.55 + n3 * 0.45;
 
-              // Perturb surface normal with rocky relief
               vec3 grad = vec3(
                 vNoise(p + vec3(0.08, 0.0, 0.0)) - n1,
                 vNoise(p + vec3(0.0, 0.08, 0.0)) - n1,
                 vNoise(p + vec3(0.0, 0.0, 0.08)) - n1
               );
-              vec3 N = normalize(vWorldNormal + grad * 2.8);
+              vec3 N = normalize(vWorldNormal + grad * 1.45);
               vec3 L = normalize(-vWorldPos); // Sun at origin
               vec3 V = normalize(cameraPosition - vWorldPos);
 
-              float diff = max(dot(N, L), 0.0);
-              float ao = 0.55 + 0.45 * craters;
-              float rimGlint = pow(1.0 - max(dot(N, V), 0.0), 3.2) * smoothstep(0.0, 0.5, diff);
+              float diff = smoothstep(-0.04, 0.92, dot(N, L));
+              float ao = 0.58 + 0.42 * craters;
 
-              // Retain unobtrusive dark C-type charcoal albedo with mineral/regolith variation
-              vec3 shadowCol = vec3(0.045, 0.052, 0.068) * ao;
-              vec3 litCol    = mix(vec3(0.26, 0.25, 0.24), vec3(0.42, 0.40, 0.38), grit) * vAlbedo * ao;
-              vec3 col = mix(shadowCol, litCol, 0.07 + 0.93 * diff) + vec3(0.42, 0.43, 0.45) * rimGlint * 0.22;
+              // Matte C-type carbonaceous / S-type silicate asteroid regolith with deep vacuum shadow
+              vec3 shadowCol = vec3(0.014, 0.016, 0.022) * ao;
+              vec3 litCol    = mix(vec3(0.24, 0.23, 0.22), vec3(0.42, 0.39, 0.36), grit) * vAlbedo * ao;
+              vec3 col = mix(shadowCol, litCol, 0.03 + 0.97 * diff);
 
               gl_FragColor = vec4(col, 1.0);
             }
@@ -986,23 +1000,32 @@ function renderCatalogNodes(onComplete) {
           }
         }
 
-        // === NOVA UPGRADE: SUN-REACTIVE FRESNEL ATMOSPHERES (GLSL) ===
+        // === NOVA UPGRADE: PHYSICALLY FEATHERED RAYLEIGH & DUST ATMOSPHERIC LIMBS ===
         const _fresnelAtmos = {
-          earth:   { color: 0x38bdf8, intensity: 1.15, scale: 1.09 },
-          venus:   { color: 0xfde68a, intensity: 0.85, scale: 1.07 },
-          mars:    { color: 0xfb923c, intensity: 0.55, scale: 1.05 },
-          neptune: { color: 0x60a5fa, intensity: 0.95, scale: 1.08 },
-          uranus:  { color: 0x67e8f9, intensity: 0.75, scale: 1.07 }
+          earth:   { inner: 0x60a5fa, outer: 0x38bdf8, intensity: 0.95, scale: 1.075, power: 4.4, nightFloor: 0.03 },
+          venus:   { inner: 0xfef3c7, outer: 0xfbbf24, intensity: 0.82, scale: 1.070, power: 3.8, nightFloor: 0.06 },
+          mars:    { inner: 0xf4b686, outer: 0x9ec5fe, intensity: 0.78, scale: 1.055, power: 3.4, nightFloor: 0.02 },
+          jupiter: { inner: 0xfef3c7, outer: 0xd6b88c, intensity: 0.34, scale: 1.042, power: 5.2, nightFloor: 0.02 },
+          saturn:  { inner: 0xfef9c3, outer: 0xd9c28b, intensity: 0.32, scale: 1.042, power: 5.2, nightFloor: 0.02 },
+          uranus:  { inner: 0xcffafe, outer: 0x67e8f9, intensity: 0.58, scale: 1.062, power: 4.5, nightFloor: 0.03 },
+          neptune: { inner: 0x93c5fd, outer: 0x2563eb, intensity: 0.72, scale: 1.068, power: 4.3, nightFloor: 0.03 }
         };
         if (_fresnelAtmos[item.id]) {
           const cfg = _fresnelAtmos[item.id];
-          const atmoGeo = new THREE.SphereGeometry(item.size * cfg.scale, 48, 32);
+          const atmoGeo = new THREE.SphereGeometry(item.size * cfg.scale, 64, 48);
+          const limbNdotV = Math.sqrt(Math.max(0.01, 1.0 - 1.0 / (cfg.scale * cfg.scale)));
           const atmoMat = new THREE.ShaderMaterial({
             uniforms: {
-              uColor: { value: new THREE.Color(cfg.color) },
-              uIntensity: { value: cfg.intensity }
+              uInnerColor: { value: new THREE.Color(cfg.inner) },
+              uOuterColor: { value: new THREE.Color(cfg.outer) },
+              uIntensity:  { value: cfg.intensity },
+              uLimbNorm:   { value: limbNdotV },
+              uFalloffPow: { value: cfg.power },
+              uNightFloor: { value: cfg.nightFloor }
             },
             vertexShader: `
+              #include <common>
+              #include <logdepthbuf_pars_vertex>
               varying vec3 vWorldNormal;
               varying vec3 vWorldPos;
               void main() {
@@ -1010,29 +1033,44 @@ function renderCatalogNodes(onComplete) {
                 vWorldPos = wp.xyz;
                 vWorldNormal = normalize(mat3(modelMatrix) * normal);
                 gl_Position = projectionMatrix * viewMatrix * wp;
+                #include <logdepthbuf_vertex>
               }
             `,
             fragmentShader: `
-              uniform vec3 uColor;
+              #include <common>
+              #include <logdepthbuf_pars_fragment>
+              uniform vec3 uInnerColor;
+              uniform vec3 uOuterColor;
               uniform float uIntensity;
+              uniform float uLimbNorm;
+              uniform float uFalloffPow;
+              uniform float uNightFloor;
               varying vec3 vWorldNormal;
               varying vec3 vWorldPos;
               void main() {
+                #include <logdepthbuf_fragment>
                 vec3 N = normalize(vWorldNormal);
                 vec3 V = normalize(cameraPosition - vWorldPos);
-                vec3 L = normalize(-vWorldPos); // Sun sits at origin (0,0,0)
-                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-                float sunSide = smoothstep(-0.25, 0.65, dot(N, L));
-                float alpha = fresnel * (0.22 + 0.78 * sunSide) * uIntensity;
-                gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.92));
+                vec3 L = normalize(-vWorldPos); // Sun at origin
+                // BackSide sphere: ndotv peaks right at planet horizon (uLimbNorm) and decays smoothly to 0 at outer edge
+                float ndotv = abs(dot(N, V));
+                float radial = clamp(ndotv / max(0.05, uLimbNorm), 0.0, 1.0);
+                float halo = pow(radial, uFalloffPow);
+                float ndotl = dot(N, L);
+                float sunSide = smoothstep(-0.28, 0.50, ndotl);
+                float twilightBand = smoothstep(-0.26, 0.04, ndotl) * (1.0 - smoothstep(0.04, 0.34, ndotl));
+                vec3 col = mix(uOuterColor, uInnerColor, pow(radial, 1.4));
+                float alpha = halo * (uNightFloor + (1.0 - uNightFloor) * sunSide + twilightBand * 0.16) * uIntensity;
+                gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));
               }
             `,
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            side: THREE.FrontSide
+            side: THREE.BackSide
           });
           const atmoMesh = new THREE.Mesh(atmoGeo, atmoMat);
+          atmoMesh.name = item.id + "-atmosphere-shell";
           atmoMesh.raycast = () => {};
           mesh.add(atmoMesh);
         }
@@ -1103,16 +1141,16 @@ function renderCatalogNodes(onComplete) {
         }
 
         if (item.id === "sun") {
-          const glow = makeFractalNodeSprite('rgba(251, 191, 36, 0.85)', item.size * 4.5);
+          const glow = makeFractalNodeSprite('rgba(255, 248, 232, 0.80)', item.size * 4.6);
           mesh.add(glow);
         } else if (item.id === "oumuamua") {
           // Faint ice-blue sublimating volatile / nitrogen outgassing mist (Screenshot 6.17.13 PM)
           const outgasTex = createProceduralCloudTexture((ctx, s) => {
             const cx = s * 0.5, cy = s * 0.5;
             const g = ctx.createRadialGradient(cx, cy, s * 0.04, cx, cy, s * 0.48);
-            g.addColorStop(0.0, "rgba(186, 230, 253, 0.42)");
-            g.addColorStop(0.38, "rgba(125, 211, 252, 0.22)");
-            g.addColorStop(0.72, "rgba(56, 189, 248, 0.08)");
+            g.addColorStop(0.0, "rgba(186, 230, 253, 0.18)");
+            g.addColorStop(0.38, "rgba(148, 198, 228, 0.09)");
+            g.addColorStop(0.72, "rgba(100, 160, 200, 0.03)");
             g.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
             ctx.fillStyle = g;
             ctx.beginPath();
@@ -1122,11 +1160,11 @@ function renderCatalogNodes(onComplete) {
           const outgasSprite = new THREE.Sprite(new THREE.SpriteMaterial({
             map: outgasTex,
             transparent: true,
-            opacity: 0.85,
+            opacity: 0.36,
             blending: THREE.AdditiveBlending,
             depthWrite: false
           }));
-          outgasSprite.scale.set(item.size * 6.2, item.size * 7.5, 1);
+          outgasSprite.scale.set(item.size * 3.8, item.size * 4.4, 1);
           outgasSprite.raycast = () => {};
           mesh.add(outgasSprite);
         } else if (item.id === "stephenson-2-18") {
@@ -2978,11 +3016,11 @@ function applyCharacteristicTexturesToScene() {
               displacementMap: isCrateredRocky ? reliefTex : null,
               displacementScale: dispScale,
               displacementBias: -dispScale * 0.5,
-              roughness: isOceanWorld ? 0.34 : isGasGiant ? 0.72 : isCrateredRocky ? 0.96 : isOumuamua ? 0.82 : 0.92,
+              roughness: isOceanWorld ? 0.34 : isGasGiant ? 0.72 : isCrateredRocky ? 0.96 : isOumuamua ? 0.94 : 0.92,
               metalness: isOceanWorld ? 0.16 : isCrateredRocky ? 0.02 : isOumuamua ? 0.06 : 0.03,
               emissiveMap: procTex,
               emissive: new THREE.Color(0xffffff),
-              emissiveIntensity: isOumuamua ? 0.08 : 0.018
+              emissiveIntensity: isOumuamua ? 0.012 : 0.018
             });
 
             // === NOVA UPGRADE: REAL 2K SATELLITE ALBEDO & TANGENT-SPACE NORMAL MAPS ===
@@ -3006,6 +3044,12 @@ function applyCharacteristicTexturesToScene() {
                   targetMat.emissiveMap = null;
                   targetMat.emissive = new THREE.Color(0x060c18);
                   targetMat.emissiveIntensity = 0.08;
+                } else if (kind === 'moon' || kind === 'mercury' || kind === 'ceres') {
+                  targetMat.emissiveMap = null;
+                  targetMat.emissive = new THREE.Color(0x000000);
+                  targetMat.emissiveIntensity = 0.0;
+                  targetMat.roughness = 0.99;
+                  targetMat.metalness = 0.0;
                 } else {
                   targetMat.emissiveMap = tex;
                 }
@@ -3015,12 +3059,18 @@ function applyCharacteristicTexturesToScene() {
               if (REAL_NORMAL_KINDS.has(kind)) {
                 loader.load(`textures/${kind}_normal.jpg`, (ntex) => {
                   ntex.anisotropy = 8;
-                  const nStr = (kind === 'ceres' || kind === 'moon') ? 2.15
-                             : (kind === 'mercury' || kind === 'mars') ? 1.85
-                             : (kind === 'earth') ? 2.15 : 0.45;
+                  const nStr = (kind === 'moon') ? 0.62
+                             : (kind === 'ceres') ? 0.52
+                             : (kind === 'mercury') ? 0.55
+                             : (kind === 'mars') ? 0.26
+                             : (kind === 'earth') ? 0.42 : 0.12;
                   targetMat.normalMap = ntex;
                   targetMat.normalScale = new THREE.Vector2(nStr, nStr);
                   targetMat.bumpMap = null;
+                  if (kind === 'moon' || kind === 'ceres' || kind === 'mercury' || kind === 'mars') {
+                    targetMat.displacementMap = null;
+                    targetMat.displacementScale = 0.0;
+                  }
                   targetMat.needsUpdate = true;
                 });
               }
@@ -3038,7 +3088,7 @@ function applyCharacteristicTexturesToScene() {
                   const d = idata.data;
                   for (let i = 0; i < d.length; i += 4) {
                     const v = d[i] / 255;
-                    const remapped = Math.round((0.44 + v * 0.52) * 255);
+                    const remapped = Math.round((0.26 + v * 0.68) * 255);
                     d[i] = d[i + 1] = d[i + 2] = remapped;
                   }
                   cctx.putImageData(idata, 0, 0);
@@ -3057,7 +3107,7 @@ function applyCharacteristicTexturesToScene() {
               const eRadius = (obj.geometry && obj.geometry.parameters && obj.geometry.parameters.radius)
                 ? obj.geometry.parameters.radius
                 : ((meta && meta.size) ? meta.size : 0.45);
-              const cloudGeo = new THREE.SphereGeometry(eRadius * 1.016, 64, 48);
+              const cloudGeo = new THREE.SphereGeometry(eRadius * 1.011, 72, 56);
               window._novaTexLoader = window._novaTexLoader || new THREE.TextureLoader();
               const eCloudsTex = window._novaTexLoader.load('textures/earth_clouds.jpg');
               const eNightTex  = window._novaTexLoader.load('textures/earth_night.jpg');
@@ -3106,43 +3156,63 @@ function applyCharacteristicTexturesToScene() {
                     float ndotl = dot(N, L);
                     float ndotv = clamp(dot(N, V), 0.0, 1.0);
 
-                    // Slowly drifting 2K cloud cover + subtle relief/drop-shadow offset
-                    vec2 cloudUv = vec2(fract(vUv.x + uTime * 0.0022), vUv.y);
+                    // Compute sun-aligned tangent offset so cloud shadows always cast physically away from the Sun
+                    vec3 upAxis  = abs(N.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+                    vec3 tangent = normalize(cross(upAxis, N));
+                    vec3 bitan   = cross(N, tangent);
+                    vec2 sunUvDir = vec2(dot(L, tangent), dot(L, bitan));
+                    float sunDirLen = length(sunUvDir);
+                    vec2 shadowStep = (sunDirLen > 0.001) ? (sunUvDir / sunDirLen) * vec2(0.0034, 0.0022) : vec2(0.0024, 0.0014);
+
+                    // Slowly drifting 2K cloud cover + sun-directional altitude shadow & sunlit top relief
+                    vec2 cloudUv = vec2(fract(vUv.x + uTime * 0.0018), vUv.y);
                     float clouds = texture2D(uCloudsMap, cloudUv).r;
-                    float cloudOffset = texture2D(uCloudsMap, vec2(fract(cloudUv.x - 0.0022), clamp(cloudUv.y - 0.0014, 0.0, 1.0))).r;
-                    float cloudRelief = clamp((clouds - cloudOffset) * 1.85, -0.25, 0.35);
-                    float cloudShadow = clamp(cloudOffset - clouds * 0.65, 0.0, 1.0) * 0.38;
+                    vec2 sunwardUv = vec2(fract(cloudUv.x + shadowStep.x), clamp(cloudUv.y + shadowStep.y, 0.0, 1.0));
+                    float cloudsSunward = texture2D(uCloudsMap, sunwardUv).r;
 
-                    float dayMask = smoothstep(-0.10, 0.28, ndotl);
+                    float cloudRelief = clamp((clouds - cloudsSunward) * 2.1, -0.22, 0.34);
+                    float cloudShadow = clamp(cloudsSunward - clouds * 0.55, 0.0, 1.0);
 
-                    // Warm Rayleigh sunset scatter along the twilight terminator
-                    float twilight = smoothstep(-0.16, 0.02, ndotl) * (1.0 - smoothstep(0.02, 0.22, ndotl));
-                    vec3 sunsetTint = vec3(1.0, 0.42, 0.12) * twilight * 0.68;
+                    float dayMask = smoothstep(-0.08, 0.24, ndotl);
 
-                    // Tight NASA Blue Marble Rayleigh atmospheric limb scatter
-                    float fresnel = pow(1.0 - ndotv, 3.4);
-                    vec3 rayleighCol = mix(vec3(0.24, 0.52, 0.98), vec3(0.52, 0.76, 1.0), fresnel)
-                                     * fresnel * (0.14 + 0.86 * dayMask) * 0.85;
+                    // Rich Rayleigh/Mie sunset band strictly along the day/night terminator
+                    float twilight = smoothstep(-0.18, -0.01, ndotl) * (1.0 - smoothstep(-0.01, 0.20, ndotl));
+                    vec3 sunsetCol = mix(vec3(0.88, 0.24, 0.06), vec3(1.00, 0.56, 0.18), smoothstep(-0.14, 0.12, ndotl));
 
-                    // Real NASA Black Marble city lights strictly on the night hemisphere
-                    float nightMask = smoothstep(0.04, -0.24, ndotl);
-                    vec3 nightSample = texture2D(uNightMap, vUv).rgb;
-                    vec3 cityCol = nightSample * vec3(1.15, 0.90, 0.62) * nightMask * 1.55 * (1.0 - clouds * 0.62);
+                    // NASA Blue Marble Rayleigh atmospheric limb scatter
+                    float fresnel = pow(1.0 - ndotv, 3.1);
+                    vec3 rayleighCol = mix(vec3(0.20, 0.52, 0.98), vec3(0.54, 0.80, 1.00), fresnel)
+                                     * fresnel * (0.10 + 0.90 * dayMask) * 0.95;
 
-                    // Shape cloud contrast for sporadic, crisp NASA-style formations over clear oceans
-                    float shapedClouds = smoothstep(0.08, 0.82, clouds);
-                    vec3 cloudBase = vec3(0.96, 0.98, 1.0) * (0.03 + 0.97 * dayMask) * (1.0 + cloudRelief * dayMask);
-                    vec3 cloudCol = cloudBase + sunsetTint * 0.75;
-                    float cloudAlpha = clamp(shapedClouds * (0.06 + 0.92 * dayMask), 0.0, 0.95);
+                    // Real NASA Black Marble city lights on the night hemisphere (crisp golden sodium-vapor glow)
+                    float nightMask = smoothstep(0.06, -0.20, ndotl);
+                    vec3 nightRaw = texture2D(uNightMap, vUv).rgb;
+                    vec3 nightBoost = pow(clamp(nightRaw * 1.45, 0.0, 1.0), vec3(1.15));
+                    float cloudAtten = 1.0 - smoothstep(0.18, 0.85, clouds) * 0.68;
+                    vec3 cityCol = nightBoost * vec3(1.25, 0.88, 0.44) * nightMask * 2.15 * cloudAtten;
 
-                    float shadowAlpha = cloudShadow * dayMask * (1.0 - cloudAlpha);
+                    // Crisp NASA cloud formations + warm sunset-lit cloud edges at the terminator
+                    float shapedClouds = smoothstep(0.10, 0.80, clouds);
+                    vec3 cloudDay = vec3(0.97, 0.985, 1.0) * (0.025 + 0.975 * dayMask) * (1.0 + cloudRelief * dayMask);
+                    vec3 cloudCol = cloudDay + sunsetCol * twilight * 0.95;
+                    float cloudAlpha = clamp(shapedClouds * (0.04 + 0.92 * dayMask + twilight * 0.45), 0.0, 0.95);
+
+                    // Ground shadow cast beneath cloud decks on the sunlit side
+                    float shadowAlpha = cloudShadow * smoothstep(0.02, 0.30, ndotl) * (1.0 - cloudAlpha) * 0.52;
+
+                    // Combine layers in premultiplied space, then un-premultiply so city lights & twilight NEVER get squared away
                     float cityLum = max(cityCol.r, max(cityCol.g, cityCol.b));
-                    float rayLum = max(rayleighCol.r, max(rayleighCol.g, rayleighCol.b));
-                    float alpha = clamp(cloudAlpha + shadowAlpha + rayLum * 0.85 + twilight * 0.12 + cityLum * 0.92, 0.0, 0.97);
+                    float rayLum  = max(rayleighCol.r, max(rayleighCol.g, rayleighCol.b));
+                    float twiGlow = twilight * (0.20 + 0.45 * fresnel);
 
-                    // Un-premultiplied blend so clouds stay bright white instead of dimming over dark oceans
-                    vec3 finalRgb = mix(vec3(0.01, 0.02, 0.05), cloudCol, clamp(cloudAlpha / max(alpha, 0.001), 0.0, 1.0))
-                                  + rayleighCol + sunsetTint * 0.18 + cityCol;
+                    vec3 premulRgb = cloudCol * cloudAlpha
+                                   + vec3(0.005, 0.01, 0.025) * shadowAlpha
+                                   + rayleighCol * 0.90
+                                   + sunsetCol * twiGlow * 0.55
+                                   + cityCol;
+
+                    float alpha = clamp(cloudAlpha + shadowAlpha + rayLum * 0.78 + twiGlow * 0.35 + clamp(cityLum * 0.95, 0.0, 0.96), 0.0, 0.98);
+                    vec3 finalRgb = (alpha > 0.001) ? (premulRgb / alpha) : vec3(0.0);
 
                     #include <logdepthbuf_fragment>
                     gl_FragColor = vec4(finalRgb, alpha);

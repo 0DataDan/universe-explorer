@@ -206,12 +206,15 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
 
     if (id !== "sun" && m.isMesh && m.material && m.userData._nasaTextured && !m.userData._terminatorEnhancedV2) {
       m.userData._terminatorEnhancedV2 = true;
+      const isAirless  = (id === "moon" || id === "mercury" || id === "ceres");
+      const isVenus    = (id === "venus");
+      const isGasGiant = (id === "jupiter" || id === "saturn" || id === "uranus" || id === "neptune");
       const atmoCol = getPlanetAtmosphericColor(id);
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       mats.forEach(function(mat) {
         if (!mat || mat.isShaderMaterial) return;
         if (mat.emissiveIntensity !== undefined) {
-          mat.emissiveIntensity = 0.04;
+          mat.emissiveIntensity = isAirless ? 0.0 : 0.04;
         }
         mat.onBeforeCompile = function(shader) {
           shader.uniforms.uSunPosition = { value: new THREE.Vector3(0, 0, 0) };
@@ -230,11 +233,22 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
               "vec3 nViewDir = normalize(cameraPosition - vNovaWorldPos);",
               "vec3 nNorm = normalize(vNovaWorldNormal);",
               "float nSunDot = dot(nNorm, nSunDir);",
-              "float dayFactor = smoothstep(-0.16, 0.26, nSunDot);",
-              "gl_FragColor.rgb *= (0.10 + 0.98 * dayFactor);",
-              "float fresnel = pow(1.0 - max(0.0, dot(nNorm, nViewDir)), 2.9);",
-              "float sunlitCrescent = smoothstep(-0.10, 0.42, nSunDot);",
-              "gl_FragColor.rgb += uAtmoRimColor * fresnel * sunlitCrescent * 0.72;"
+              isAirless
+                ? "float dayFactor = smoothstep(-0.04, 0.14, nSunDot);"
+                : isVenus
+                  ? "float dayFactor = smoothstep(-0.34, 0.32, nSunDot);"
+                  : isGasGiant
+                    ? "float dayFactor = smoothstep(-0.22, 0.28, nSunDot);"
+                    : "float dayFactor = smoothstep(-0.16, 0.26, nSunDot);",
+              isAirless
+                ? "float regolith = 0.88 + 0.22 * pow(max(0.0, dot(nNorm, nViewDir)), 0.35);"
+                : isGasGiant
+                  ? "float regolith = 0.72 + 0.32 * pow(max(0.0, dot(nNorm, nViewDir)), 0.42);"
+                  : "float regolith = 1.0;",
+              "gl_FragColor.rgb *= (" + (isAirless ? "0.015" : (id === "earth" ? "0.028" : (id === "mars" ? "0.045" : "0.075"))) + " + 1.00 * dayFactor) * regolith;",
+              isAirless
+                ? "// Airless vacuum limb: zero atmospheric rim glow"
+                : "float fresnel = pow(1.0 - max(0.0, dot(nNorm, nViewDir)), " + (id === "mars" ? "2.6" : (isGasGiant ? "3.4" : "2.9")) + ");\nfloat sunlitCrescent = smoothstep(-0.10, 0.42, nSunDot);\n" + (id === "mars" ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.84, 0.56, 0.40), fresnel * sunlitCrescent * 0.34);\ngl_FragColor.rgb += vec3(0.58, 0.74, 0.96) * pow(fresnel, 1.5) * sunlitCrescent * 0.45;" : "gl_FragColor.rgb += uAtmoRimColor * fresnel * sunlitCrescent * " + (isGasGiant ? "0.34" : "0.62") + ";")
             ].join("\n")
           );
         };
