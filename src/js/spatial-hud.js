@@ -7,6 +7,109 @@ import { getTourActive } from './state.js';
 import { trackEvent } from './telemetry.js';
 import { enforceSceneDepthOcclusion } from './depth-engine.js';
 
+// Concise color-truth & wavelength provenance per catalog ID (tooltip holds full mission context)
+const COLOR_TRUTH_PROVENANCE = {
+  'sun':                  { label: 'TRUE COLOR',  note: '5,772 K visible continuum (white-light space view, no atmospheric scattering)' },
+  'mercury':              { label: 'TRUE COLOR',  note: 'NASA MESSENGER mapped visible albedo and elevation relief' },
+  'venus':                { label: 'TRUE COLOR',  note: 'Visible sulfuric acid cloud deck albedo (thick atmospheric haze)' },
+  'earth':                { label: 'TRUE COLOR',  note: 'NASA Blue Marble visible albedo with Black Marble night-side lights' },
+  'moon':                 { label: 'TRUE COLOR',  note: 'NASA LRO visible albedo and laser altimetry relief' },
+  'mars':                 { label: 'TRUE COLOR',  note: 'NASA MRO / Viking mapped visible albedo and topography' },
+  'ceres':                { label: 'TRUE COLOR',  note: 'NASA Dawn framing-camera visible albedo and relief' },
+  'jupiter':              { label: 'TRUE COLOR',  note: 'NASA Juno / Cassini natural-color cloud-band albedo' },
+  'saturn':               { label: 'TRUE COLOR',  note: 'NASA Cassini natural-color cloud bands and ring geometry' },
+  'uranus':               { label: 'TRUE COLOR',  note: 'Voyager 2 natural-color methane-scattered pale cyan atmosphere' },
+  'neptune':              { label: 'TRUE COLOR',  note: 'Natural-color methane-scattered cobalt-azure atmosphere' },
+  'halley-comet':         { label: 'OBSERVED',    note: 'JPL orbital elements; 3D coma and tail procedurally rendered' },
+  'crab-nebula':          { label: 'FALSE COLOR', note: 'JWST infrared and Hubble narrowband emission assigned to visible RGB' },
+  'orion-nebula':         { label: 'FALSE COLOR', note: 'JWST infrared and Hubble narrowband emission assigned to visible RGB' },
+  'eagle-nebula':         { label: 'FALSE COLOR', note: 'JWST NIRCam infrared wavelengths assigned to visible RGB' },
+  'sombrero-galaxy':      { label: 'FALSE COLOR', note: 'Composite Hubble optical and JWST infrared dust emission' },
+  'centaurus-a':          { label: 'FALSE COLOR', note: 'Composite Chandra X-ray jets and Hubble optical data' },
+  'messier-87':           { label: 'FALSE COLOR', note: 'EHT 1.3 mm radio interferometry mapped to false-color luminance' },
+  'el-gordo':             { label: 'FALSE COLOR', note: 'Composite JWST infrared and Chandra X-ray cluster data' },
+  'smacs-0723':           { label: 'FALSE COLOR', note: 'JWST NIRCam near-infrared bands assigned to visible RGB' },
+  'sagittarius-a-star':   { label: 'MODELED',     note: 'EHT 1.3 mm radio interferometry model rendered in false-color luminance' },
+  'great-attractor':      { label: 'MODELED',     note: 'Extragalactic velocity-field density model (non-optical visualization)' },
+  'bootes-void':          { label: 'MODELED',     note: 'Large-scale underdensity structure model (non-optical visualization)' },
+  'shapley-supercluster': { label: 'MODELED',     note: 'Extragalactic galaxy-density model (non-optical visualization)' },
+  'lmc':                  { label: 'OBSERVED',    note: 'Gaia / Hubble structural reference; procedural 3D volumetric star clouds' },
+  'smc':                  { label: 'OBSERVED',    note: 'Gaia / Hubble structural reference; procedural 3D volumetric star clouds' },
+  'andromeda':            { label: 'OBSERVED',    note: 'Hubble / ESA structural reference; procedural 3D volumetric disk' },
+  'triangulum':           { label: 'OBSERVED',    note: 'Hubble / ESA structural reference; procedural 3D volumetric disk' }
+};
+
+function resolveColorTruth(data) {
+  const id = String((data && data.id) || '').trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(COLOR_TRUTH_PROVENANCE, id)) {
+    return COLOR_TRUTH_PROVENANCE[id];
+  }
+  const imagery = String((data && data.imagery) || '').trim().toLowerCase();
+  if (imagery === 'illustrative') {
+    return { label: 'ILLUSTRATIVE', note: 'Shader/artist representation informed by published observations' };
+  }
+  if (imagery === 'modeled') {
+    return { label: 'MODELED', note: 'Scientific simulation or derived astrophysical model' };
+  }
+  return { label: 'OBSERVED', note: 'Grounded in published astronomical survey data' };
+}
+
+function syncSpatialHudModeSlot(data) {
+  const slotEl = document.getElementById('spatial-hud-mode-slot');
+  const isSun = Boolean(data && String(data.id || '').trim().toLowerCase() === 'sun');
+  const isEuv = (window.sunSpectralMode === 'euv171');
+
+  if (slotEl) {
+    if (isSun) {
+      slotEl.disabled = false;
+      slotEl.textContent = isEuv ? '⇄ VISIBLE' : '⇄ EUV 171 Å';
+      slotEl.title = isEuv
+        ? 'Switch Sun back to true 5,772 K visible white light'
+        : 'Switch Sun to NASA SDO AIA 171 Å extreme-ultraviolet (false color)';
+      slotEl.className = isEuv
+        ? 'text-[9px] font-mono uppercase tracking-widest text-amber-300/90 hover:text-white bg-transparent border-0 p-0 cursor-pointer transition-colors'
+        : 'text-[9px] font-mono uppercase tracking-widest text-slate-300 hover:text-amber-200 bg-transparent border-0 p-0 cursor-pointer transition-colors';
+    } else {
+      slotEl.disabled = true;
+      slotEl.textContent = 'AUTONOMOUS HUD';
+      slotEl.title = '';
+      slotEl.className = 'text-[9px] font-mono uppercase tracking-widest text-slate-500 bg-transparent border-0 p-0 cursor-default transition-colors';
+    }
+  }
+
+  const srcEl = document.getElementById('nova-spatial-source-link');
+  if (srcEl && isSun) {
+    if (isEuv) {
+      srcEl.href = 'https://sdo.gsfc.nasa.gov/';
+      srcEl.textContent = 'NASA SDO AIA 171 Å · FALSE COLOR ↗';
+      srcEl.title = 'FALSE COLOR — Extreme-ultraviolet 171 Å (Fe IX, ~600,000 K corona) assigned golden palette; invisible to human eyes';
+      srcEl.style.display = 'inline-block';
+    } else if (data && data.source && data.url) {
+      const truth = resolveColorTruth(data);
+      srcEl.href = data.url;
+      srcEl.textContent = `${data.source} · ${truth.label} ↗`;
+      srcEl.title = `${truth.label} — ${truth.note}`;
+      srcEl.style.display = 'inline-block';
+    }
+  }
+}
+
+window.handleSpatialHudModeClick = function(e) {
+  if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+  const data = window._novaActiveCalloutData;
+  if (!data || String(data.id || '').trim().toLowerCase() !== 'sun') return;
+  if (typeof window.toggleSunSpectralMode === 'function') {
+    window.toggleSunSpectralMode(e);
+  }
+};
+
+if (typeof window !== 'undefined' && !window._novaSunHudListenerBound) {
+  window._novaSunHudListenerBound = true;
+  window.addEventListener('nova:sun-spectral-change', () => {
+    syncSpatialHudModeSlot(window._novaActiveCalloutData || null);
+  });
+}
+
 export function createSpatialHud(engine) {
 function populateDeepProfileUI(idOrProfile) {
       const grid = document.getElementById('target-metrics-grid');
@@ -835,7 +938,7 @@ window.populateSpatialCallout = function(data, isTierOverview = false) {
       }
       window._spatialFactDeck = deck;
 
-      // Render subtle scientific source provenance link inside callout card
+      // Render subtle scientific source & color-truth provenance link inside callout card
       const calloutCardEl = document.getElementById('spatial-callout-card');
       if (calloutCardEl) {
         let srcEl = document.getElementById('nova-spatial-source-link');
@@ -844,20 +947,29 @@ window.populateSpatialCallout = function(data, isTierOverview = false) {
           srcEl.id = 'nova-spatial-source-link';
           srcEl.target = '_blank';
           srcEl.rel = 'noopener noreferrer';
-          srcEl.style.cssText = 'display:inline-block;margin-top:8px;font-family:JetBrains Mono,ui-monospace,monospace;font-size:9px;letter-spacing:0.14em;text-transform:uppercase;color:rgba(148,163,184,0.72);text-decoration:none;border-bottom:1px solid rgba(148,163,184,0.28);padding-bottom:1px;';
+          srcEl.style.cssText = 'display:inline-block;max-width:100%;margin-top:8px;font-family:JetBrains Mono,ui-monospace,monospace;font-size:9px;line-height:1.45;letter-spacing:0.09em;text-transform:uppercase;color:rgba(148,163,184,0.72);text-decoration:none;border-bottom:1px solid rgba(148,163,184,0.28);padding-bottom:1px;';
           srcEl.addEventListener('mouseenter', () => { srcEl.style.color = '#f8fafc'; srcEl.style.borderBottomColor = 'rgba(248,250,252,0.6)'; });
           srcEl.addEventListener('mouseleave', () => { srcEl.style.color = 'rgba(148,163,184,0.72)'; srcEl.style.borderBottomColor = 'rgba(148,163,184,0.28)'; });
           calloutCardEl.appendChild(srcEl);
         }
-        if (data && data.source && data.url) {
-          const imageryTag = data.imagery === 'illustrative' ? ' · ILLUSTRATIVE' : '';
-          srcEl.href = data.url;
-          srcEl.textContent = `SOURCE: ${data.source}${imageryTag} ↗`;
-          srcEl.style.display = 'inline-block';
-        } else {
+        try {
+          if (data && data.source && data.url) {
+            const truth = resolveColorTruth(data);
+            srcEl.href = data.url;
+            srcEl.textContent = `${data.source} · ${truth.label} ↗`;
+            srcEl.title = `${truth.label} — ${truth.note}`;
+            srcEl.style.display = 'inline-block';
+          } else {
+            srcEl.title = '';
+            srcEl.style.display = 'none';
+          }
+        } catch (err) {
+          console.warn('[NOVA HUD] Could not update provenance link:', err);
           srcEl.style.display = 'none';
         }
       }
+      window._novaActiveCalloutData = isTierOverview ? null : data;
+      syncSpatialHudModeSlot(window._novaActiveCalloutData);
       renderSpatialFactDeck(); if (window.syncSatelliteCourseHUDs) window.syncSatelliteCourseHUDs();
     };
 

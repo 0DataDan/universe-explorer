@@ -1141,7 +1141,7 @@ function renderCatalogNodes(onComplete) {
         }
 
         if (item.id === "sun") {
-          const glow = makeFractalNodeSprite('rgba(255, 248, 232, 0.80)', item.size * 4.6);
+          const glow = ((s) => { window._novaSunGlowSprite = s; return s; })(makeFractalNodeSprite('rgba(255, 248, 232, 0.80)', item.size * 4.6));
           mesh.add(glow);
         } else if (item.id === "oumuamua") {
           // Faint ice-blue sublimating volatile / nitrogen outgassing mist (Screenshot 6.17.13 PM)
