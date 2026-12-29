@@ -204,10 +204,12 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
       planetByRadius.push({ mesh: m, id: id, radius: r });
     }
 
-    if (id !== "sun" && m.isMesh && m.material && m.userData._nasaTextured && !m.userData._terminatorEnhancedV2) {
+    const _isSelfLumStar = Boolean(m.userData._isSelfLuminousStar || ["sun","stephenson-2-18","betelgeuse","trappist-1","barnards-star","proxima-centauri","alpha-centauri","sirius","polaris","earendel"].includes(id));
+    if (!_isSelfLumStar && m.isMesh && m.material && m.userData._nasaTextured && !m.userData._terminatorEnhancedV2) {
       m.userData._terminatorEnhancedV2 = true;
       const isAirless  = (id === "moon" || id === "mercury" || id === "ceres");
       const isVenus    = (id === "venus");
+      const isSaturn   = (id === "saturn");
       const isGasGiant = (id === "jupiter" || id === "saturn" || id === "uranus" || id === "neptune");
       const atmoCol = getPlanetAtmosphericColor(id);
       const mats = Array.isArray(m.material) ? m.material : [m.material];
@@ -219,12 +221,12 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
         mat.onBeforeCompile = function(shader) {
           shader.uniforms.uSunPosition = { value: new THREE.Vector3(0, 0, 0) };
           shader.uniforms.uAtmoRimColor = { value: atmoCol };
-          shader.vertexShader = "varying vec3 vNovaWorldPos;\nvarying vec3 vNovaWorldNormal;\n" + shader.vertexShader;
+          shader.vertexShader = "varying vec3 vNovaWorldPos;\nvarying vec3 vNovaWorldNormal;\n" + (isSaturn ? "varying vec3 vNovaPlanetCenter;\nvarying vec3 vNovaRingNormal;\n" : "") + shader.vertexShader;
           shader.vertexShader = shader.vertexShader.replace(
             "#include <worldpos_vertex>",
-            "#include <worldpos_vertex>\n  vNovaWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vNovaWorldNormal = normalize(mat3(modelMatrix) * objectNormal);"
+            "#include <worldpos_vertex>\n  vNovaWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vNovaWorldNormal = normalize(mat3(modelMatrix) * objectNormal);" + (isSaturn ? "\n  vNovaPlanetCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;\n  vNovaRingNormal = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));" : "")
           );
-          shader.fragmentShader = "uniform vec3 uSunPosition;\nuniform vec3 uAtmoRimColor;\nvarying vec3 vNovaWorldPos;\nvarying vec3 vNovaWorldNormal;\n" + shader.fragmentShader;
+          shader.fragmentShader = "uniform vec3 uSunPosition;\nuniform vec3 uAtmoRimColor;\nvarying vec3 vNovaWorldPos;\nvarying vec3 vNovaWorldNormal;\n" + (isSaturn ? "varying vec3 vNovaPlanetCenter;\nvarying vec3 vNovaRingNormal;\n" : "") + shader.fragmentShader;
           shader.fragmentShader = shader.fragmentShader.replace(
             "#include <dithering_fragment>",
             [
@@ -240,12 +242,15 @@ export function upgradeOrbitLinesAndTerminators(sc, celObjs) {
                   : isGasGiant
                     ? "float dayFactor = smoothstep(-0.22, 0.28, nSunDot);"
                     : "float dayFactor = smoothstep(-0.16, 0.26, nSunDot);",
+              isSaturn
+                ? "float ringShadow = 1.0;\nvec3 rN = normalize(vNovaRingNormal);\nfloat rDenom = dot(nSunDir, rN);\nif (abs(rDenom) > 0.0002) {\n  vec3 relP = vNovaWorldPos - vNovaPlanetCenter;\n  float rHitT = -dot(relP, rN) / rDenom;\n  if (rHitT > 0.0) {\n    float pRad = max(0.001, length(relP));\n    float rInner = pRad * 1.32;\n    float rOuter = pRad * 2.42;\n    float hitRad = length(relP + nSunDir * rHitT);\n    float rt = (hitRad - rInner) / (rOuter - rInner);\n    if (rt > 0.0 && rt < 1.0) {\n      float rFine = 0.80 + 0.14 * sin(rt * 112.0) * cos(rt * 43.0) + 0.06 * sin(rt * 240.0);\n      float rCtoB = smoothstep(0.18, 0.24, rt);\n      float rBtoA = smoothstep(0.66, 0.70, rt);\n      float rCassini = 1.0 - smoothstep(0.60, 0.625, rt) * (1.0 - smoothstep(0.665, 0.69, rt)) * 0.94;\n      float rEncke   = 1.0 - smoothstep(0.865, 0.873, rt) * (1.0 - smoothstep(0.881, 0.889, rt)) * 0.84;\n      float rKeeler  = 1.0 - smoothstep(0.955, 0.962, rt) * (1.0 - smoothstep(0.966, 0.972, rt)) * 0.72;\n      float rEdge    = smoothstep(0.0, 0.045, rt) * (1.0 - smoothstep(0.955, 1.0, rt));\n      float rOp = mix(0.28, 0.92, rCtoB);\n      rOp = mix(rOp, 0.66, rBtoA);\n      float rAlpha = clamp(rOp * rCassini * rEncke * rKeeler * rEdge * (0.62 + 0.38 * rFine), 0.0, 0.92);\n      ringShadow = 1.0 - rAlpha * 0.86;\n    }\n  }\n}"
+                : "float ringShadow = 1.0;",
               isAirless
                 ? "float regolith = 0.88 + 0.22 * pow(max(0.0, dot(nNorm, nViewDir)), 0.35);"
                 : isGasGiant
                   ? "float regolith = 0.72 + 0.32 * pow(max(0.0, dot(nNorm, nViewDir)), 0.42);"
                   : "float regolith = 1.0;",
-              "gl_FragColor.rgb *= (" + (isAirless ? "0.015" : (id === "earth" ? "0.028" : (id === "mars" ? "0.045" : "0.075"))) + " + 1.00 * dayFactor) * regolith;",
+              "gl_FragColor.rgb *= (" + (isAirless ? "0.015" : (id === "earth" ? "0.028" : (id === "mars" ? "0.045" : "0.075"))) + " + 1.00 * dayFactor * ringShadow) * regolith;",
               isAirless
                 ? "// Airless vacuum limb: zero atmospheric rim glow"
                 : "float fresnel = pow(1.0 - max(0.0, dot(nNorm, nViewDir)), " + (id === "mars" ? "2.6" : (isGasGiant ? "3.4" : "2.9")) + ");\nfloat sunlitCrescent = smoothstep(-0.10, 0.42, nSunDot);\n" + (id === "mars" ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.84, 0.56, 0.40), fresnel * sunlitCrescent * 0.34);\ngl_FragColor.rgb += vec3(0.58, 0.74, 0.96) * pow(fresnel, 1.5) * sunlitCrescent * 0.45;" : "gl_FragColor.rgb += uAtmoRimColor * fresnel * sunlitCrescent * " + (isGasGiant ? "0.34" : "0.62") + ";")

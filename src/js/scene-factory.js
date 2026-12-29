@@ -931,12 +931,41 @@ function renderCatalogNodes(onComplete) {
         } else if (item.id === "crab-nebula") {
           material = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
         } else if (item.id === "bootes-void") {
-          material = new THREE.MeshBasicMaterial({
-            color: 0x6366f1,
-            side: THREE.DoubleSide,
-            wireframe: true,
+          material = new THREE.ShaderMaterial({
             transparent: true,
-            opacity: 0.18
+            depthWrite: false,
+            side: THREE.FrontSide,
+            blending: THREE.AdditiveBlending,
+            vertexShader: `
+              #include <common>
+              #include <logdepthbuf_pars_vertex>
+              varying vec3 vWorldNormal;
+              varying vec3 vViewDir;
+              varying vec3 vLocalPos;
+              void main() {
+                vLocalPos = normalize(position);
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                vViewDir = normalize(cameraPosition - wp.xyz);
+                gl_Position = projectionMatrix * viewMatrix * wp;
+                #include <logdepthbuf_vertex>
+              }
+            `,
+            fragmentShader: `
+              #include <common>
+              #include <logdepthbuf_pars_fragment>
+              varying vec3 vWorldNormal;
+              varying vec3 vViewDir;
+              varying vec3 vLocalPos;
+              void main() {
+                #include <logdepthbuf_fragment>
+                float ndotv = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
+                float rim = pow(clamp(1.0 - ndotv, 0.0, 1.0), 3.4);
+                float ripple = 0.72 + 0.28 * sin(vLocalPos.x * 11.0 + vLocalPos.y * 9.0) * cos(vLocalPos.z * 10.0);
+                vec3 col = mix(vec3(0.16, 0.20, 0.42), vec3(0.36, 0.46, 0.88), rim);
+                gl_FragColor = vec4(col, rim * ripple * 0.34);
+              }
+            `
           });
         } else {
           material = new THREE.MeshBasicMaterial({ color: item.color });
@@ -1916,38 +1945,165 @@ function renderCatalogNodes(onComplete) {
           compB.raycast = () => {};
           mesh.add(compB);
         } else if (item.id === "trappist-1") {
-          // Ultra-Cool Red Dwarf (M8V) + 7 compact, coplanar Earth-sized exoplanets (b-h)
-          const glow = makeFractalNodeSprite('rgba(225, 29, 72, 0.72)', item.size * 3.0);
+          // Ultra-Cool Red Dwarf (M8V) + 7 compact, coplanar 3D shaded exoplanets (b-h) lit by TRAPPIST-1
+          const glow = makeFractalNodeSprite('rgba(239, 68, 68, 0.56)', item.size * 3.1);
           glow.raycast = () => {};
           mesh.add(glow);
+
+          const sharedTime = (window.sunShaderUniforms && window.sunShaderUniforms.uTime)
+            ? window.sunShaderUniforms.uTime
+            : { value: 0.0 };
 
           const sysGroup = new THREE.Group();
           sysGroup.rotation.set(0.32, 0.15, -0.18);
           const planets = [
-            { r: 1.75, ang: 0.4,  col: 0xfca5a5, s: 0.13 }, // b
-            { r: 2.10, ang: 1.9,  col: 0xfdba74, s: 0.14 }, // c
-            { r: 2.50, ang: 3.6,  col: 0xfde68a, s: 0.12 }, // d
-            { r: 2.95, ang: 5.1,  col: 0x38bdf8, s: 0.14 }, // e (habitable zone)
-            { r: 3.45, ang: 1.1,  col: 0x60a5fa, s: 0.15 }, // f (habitable zone)
-            { r: 4.00, ang: 2.8,  col: 0x93c5fd, s: 0.16 }, // g (habitable zone)
-            { r: 4.65, ang: 4.5,  col: 0xcbd5e1, s: 0.12 }  // h (outer ice world)
+            // b, c: tidally locked rocky/volcanic inner worlds
+            { r: 1.78, ang: 0.4, s: 0.135, seed: 1.7, speed: 0.16, c1: [0.30, 0.19, 0.15], c2: [0.64, 0.36, 0.24], atmo: [0.95, 0.42, 0.24], atmoStr: 0.26, clouds: 0.08, lava: 0.35 },
+            { r: 2.15, ang: 1.9, s: 0.145, seed: 3.1, speed: 0.125, c1: [0.46, 0.34, 0.24], c2: [0.76, 0.56, 0.38], atmo: [0.96, 0.68, 0.42], atmoStr: 0.36, clouds: 0.28, lava: 0.10 },
+            // d: warm twilight desert/ocean-margin world
+            { r: 2.55, ang: 3.6, s: 0.125, seed: 5.4, speed: 0.095, c1: [0.42, 0.36, 0.28], c2: [0.78, 0.68, 0.50], atmo: [0.92, 0.78, 0.58], atmoStr: 0.34, clouds: 0.26, lava: 0.0 },
+            // e, f, g: habitable-zone ocean + cloud + ice worlds
+            { r: 3.00, ang: 5.1, s: 0.145, seed: 7.9, speed: 0.072, c1: [0.09, 0.24, 0.44], c2: [0.36, 0.48, 0.38], atmo: [0.44, 0.78, 0.98], atmoStr: 0.55, clouds: 0.52, lava: 0.0 },
+            { r: 3.52, ang: 1.1, s: 0.155, seed: 10.3, speed: 0.056, c1: [0.12, 0.30, 0.52], c2: [0.68, 0.78, 0.86], atmo: [0.52, 0.80, 0.98], atmoStr: 0.52, clouds: 0.48, lava: 0.0 },
+            { r: 4.10, ang: 2.8, s: 0.165, seed: 13.2, speed: 0.044, c1: [0.18, 0.32, 0.50], c2: [0.62, 0.70, 0.78], atmo: [0.58, 0.76, 0.96], atmoStr: 0.48, clouds: 0.44, lava: 0.0 },
+            // h: outer cryogenic ice world
+            { r: 4.72, ang: 4.5, s: 0.125, seed: 16.8, speed: 0.032, c1: [0.48, 0.54, 0.62], c2: [0.80, 0.85, 0.90], atmo: [0.72, 0.82, 0.92], atmoStr: 0.20, clouds: 0.12, lava: 0.0 }
           ];
-          planets.forEach((p) => {
+
+          planets.forEach((p, idx) => {
             const rad = item.size * p.r;
             const curve = new THREE.EllipseCurve(0, 0, rad, rad);
-            const pts = curve.getPoints(64).map((v) => new THREE.Vector3(v.x, 0, v.y));
+            const pts = curve.getPoints(96).map((v) => new THREE.Vector3(v.x, 0, v.y));
+            const isHZ = (idx >= 3 && idx <= 5);
             const ring = new THREE.LineLoop(
               new THREE.BufferGeometry().setFromPoints(pts),
-              new THREE.LineBasicMaterial({ color: 0xfda4af, transparent: true, opacity: 0.24, depthWrite: false })
+              new THREE.LineBasicMaterial({
+                color: isHZ ? 0x7dd3fc : 0xfda4af,
+                transparent: true,
+                opacity: isHZ ? 0.22 : 0.16,
+                depthWrite: false
+              })
             );
             ring.raycast = () => {};
             sysGroup.add(ring);
 
-            const pMesh = new THREE.Mesh(
-              new THREE.SphereGeometry(item.size * p.s, 12, 12),
-              new THREE.MeshBasicMaterial({ color: p.col })
-            );
-            pMesh.position.set(Math.cos(p.ang) * rad, 0, Math.sin(p.ang) * rad);
+            const exoMat = new THREE.ShaderMaterial({
+              uniforms: {
+                uTime: sharedTime,
+                uOrbitR: { value: rad },
+                uBaseAng: { value: p.ang },
+                uSpeed: { value: p.speed },
+                uSeed: { value: p.seed },
+                uColA: { value: new THREE.Vector3(...p.c1) },
+                uColB: { value: new THREE.Vector3(...p.c2) },
+                uAtmoCol: { value: new THREE.Vector3(...p.atmo) },
+                uAtmoStr: { value: p.atmoStr },
+                uClouds: { value: p.clouds },
+                uLava: { value: p.lava }
+              },
+              vertexShader: `
+                #include <common>
+                #include <logdepthbuf_pars_vertex>
+                uniform float uTime;
+                uniform float uOrbitR;
+                uniform float uBaseAng;
+                uniform float uSpeed;
+                varying vec3 vLocalPos;
+                varying vec3 vWorldPos;
+                varying vec3 vWorldNormal;
+                varying vec3 vStarCenter;
+                void main() {
+                  float ang = uBaseAng + uTime * uSpeed;
+                  vec3 center = vec3(cos(ang) * uOrbitR, 0.0, sin(ang) * uOrbitR);
+                  vLocalPos = normalize(position);
+                  vec3 shifted = position + center;
+                  vec4 wp = modelMatrix * vec4(shifted, 1.0);
+                  vWorldPos = wp.xyz;
+                  vStarCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+                  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                  gl_Position = projectionMatrix * viewMatrix * wp;
+                  #include <logdepthbuf_vertex>
+                }
+              `,
+              fragmentShader: `
+                #include <common>
+                #include <logdepthbuf_pars_fragment>
+                uniform float uTime;
+                uniform float uSeed;
+                uniform vec3 uColA;
+                uniform vec3 uColB;
+                uniform vec3 uAtmoCol;
+                uniform float uAtmoStr;
+                uniform float uClouds;
+                uniform float uLava;
+                varying vec3 vLocalPos;
+                varying vec3 vWorldPos;
+                varying vec3 vWorldNormal;
+                varying vec3 vStarCenter;
+
+                float hash(vec3 p) {
+                  p = fract(p * vec3(443.897, 441.423, 437.195));
+                  p += dot(p, p.yzx + 19.19);
+                  return fract((p.x + p.y) * p.z);
+                }
+                float noise(vec3 p) {
+                  vec3 i = floor(p), f = fract(p);
+                  f = f * f * (3.0 - 2.0 * f);
+                  return mix(
+                    mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+                    mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y),
+                    f.z
+                  );
+                }
+                float fbm(vec3 p) {
+                  float v = 0.0, a = 0.5;
+                  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.08 + vec3(7.1, -5.3, 9.2); a *= 0.5; }
+                  return v;
+                }
+
+                void main() {
+                  #include <logdepthbuf_fragment>
+                  vec3 N = normalize(vWorldNormal);
+                  vec3 L = normalize(vStarCenter - vWorldPos);
+                  vec3 V = normalize(cameraPosition - vWorldPos);
+
+                  // Procedural continents / craters / swirling atmospheric bands
+                  float surf = fbm(vLocalPos * 4.2 + vec3(uSeed, -uSeed * 0.7, uSeed * 0.4));
+                  float detail = fbm(vLocalPos * 12.5 - vec3(uSeed * 0.5));
+                  vec3 albedo = mix(uColA, uColB, smoothstep(0.32, 0.72, surf * 0.72 + detail * 0.28));
+
+                  // Polar frost / ice caps on temperate & outer worlds
+                  float polarIce = smoothstep(0.66, 0.92, abs(vLocalPos.y) + (detail - 0.5) * 0.16) * step(0.15, uClouds);
+                  albedo = mix(albedo, vec3(0.88, 0.92, 0.96), polarIce * 0.72);
+
+                  // Swirling clouds
+                  float cloudMask = smoothstep(0.46, 0.76, fbm(vLocalPos * 5.6 + vec3(uTime * 0.025, 0.0, uSeed * 2.0))) * uClouds;
+                  albedo = mix(albedo, vec3(0.95, 0.93, 0.92), cloudMask * 0.78);
+
+                  // Real-time warm M8V red-dwarf illumination from TRAPPIST-1
+                  float ndotl = dot(N, L);
+                  float day = smoothstep(-0.14, 0.30, ndotl);
+                  vec3 starTint = vec3(1.06, 0.74, 0.56);
+                  vec3 lit = albedo * starTint * (0.035 + 1.04 * day);
+
+                  // Subtle volcanic glow on tidally locked inner worlds' nightside
+                  if (uLava > 0.01) {
+                    float cracks = pow(max(1.0 - abs(noise(vLocalPos * 14.0 + vec3(uSeed)) * 2.0 - 1.0), 0.0), 6.0);
+                    lit += vec3(1.15, 0.32, 0.06) * cracks * uLava * (0.35 + 0.65 * (1.0 - day));
+                  }
+
+                  // Rayleigh atmospheric rim scatter along the sunlit crescent
+                  float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.1);
+                  float crescent = smoothstep(-0.18, 0.42, ndotl);
+                  lit += uAtmoCol * fresnel * crescent * uAtmoStr;
+
+                  gl_FragColor = vec4(lit, 1.0);
+                }
+              `
+            });
+
+            const pMesh = new THREE.Mesh(new THREE.SphereGeometry(item.size * p.s, 28, 20), exoMat);
+            pMesh.frustumCulled = false;
             pMesh.raycast = () => {};
             sysGroup.add(pMesh);
           });
@@ -2222,25 +2378,45 @@ function renderCatalogNodes(onComplete) {
           gPts.raycast = () => {};
           mesh.add(gPts);
         } else if (item.id === "bootes-void") {
-          // Spherical supervoid: ~45 sparse, dim galaxies inside a vast empty volume
+          // Supervoid interior (~50 sparse galaxies) + surrounding filamentary wall clusters (280 galaxies)
           const voidGalaxiesGeo = new THREE.BufferGeometry();
-          const voidGalaxiesCount = 45;
-          const vPos = new Float32Array(voidGalaxiesCount * 3);
-          for (let k = 0; k < voidGalaxiesCount; k++) {
-            const r = item.size * Math.cbrt(Math.random()) * 1.15;
+          const interiorCount = 50;
+          const wallCount = 280;
+          const totalCount = interiorCount + wallCount;
+          const vPos = new Float32Array(totalCount * 3);
+          const vCol = new Float32Array(totalCount * 3);
+          for (let k = 0; k < totalCount; k++) {
+            const isWall = k >= interiorCount;
+            const r = isWall
+              ? item.size * (1.03 + Math.random() * 0.36)
+              : item.size * Math.cbrt(Math.random()) * 0.92;
             const th = Math.random() * Math.PI * 2;
-            const ph = Math.acos(2 * Math.random() - 1);
+            // Slightly clump wall galaxies into cosmic filaments
+            const phBase = Math.acos(2 * Math.random() - 1);
+            const ph = isWall ? (phBase + 0.14 * Math.sin(th * 3.0)) : phBase;
             vPos[k * 3]     = r * Math.sin(ph) * Math.cos(th);
             vPos[k * 3 + 1] = r * Math.cos(ph);
             vPos[k * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+
+            if (isWall) {
+              vCol[k * 3]     = 0.58 + Math.random() * 0.25;
+              vCol[k * 3 + 1] = 0.64 + Math.random() * 0.22;
+              vCol[k * 3 + 2] = 0.88 + Math.random() * 0.12;
+            } else {
+              vCol[k * 3]     = 0.48;
+              vCol[k * 3 + 1] = 0.54;
+              vCol[k * 3 + 2] = 0.66;
+            }
           }
           voidGalaxiesGeo.setAttribute('position', new THREE.BufferAttribute(vPos, 3));
+          voidGalaxiesGeo.setAttribute('color', new THREE.BufferAttribute(vCol, 3));
           const vMat = new THREE.PointsMaterial({
-            color: 0x94a3b8,
-            size: item.size * 0.16,
+            vertexColors: true,
+            size: item.size * 0.12,
             map: createRoundParticleTexture(),
             transparent: true,
-            opacity: 0.65,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
             depthWrite: false
           });
           const vPts = new THREE.Points(voidGalaxiesGeo, vMat);
@@ -2596,7 +2772,7 @@ function renderCatalogNodes(onComplete) {
           }
           mesh.userData.spinSpeed = (item.id === "venus") ? -0.0015 :
                                     (item.id === "uranus") ? -0.006 :
-                                    (item.id === "jupiter" || item.id === "saturn") ? 0.009 : 0.005;
+                                    (item.id === "jupiter") ? 0.009 : (item.id === "saturn") ? 0.0022 : 0.005;
 
           const orbitalSpeed = (0.04 / Math.pow(orbitRadius, 0.7));
           engine.orbitingPlanets.push({
@@ -2623,14 +2799,16 @@ function renderCatalogNodes(onComplete) {
           if (item.id === "saturn") {
             const innerR = item.size * 1.32;
             const outerR = item.size * 2.42;
-            const saturnRingGeo = new THREE.RingGeometry(innerR, outerR, 96);
+            const saturnRingGeo = new THREE.RingGeometry(innerR, outerR, 144);
             const saturnRingMat = new THREE.ShaderMaterial({
               uniforms: {
                 uInnerR: { value: innerR },
                 uOuterR: { value: outerR },
-                uPlanetR: { value: item.size * 0.98 }
+                uPlanetR: { value: item.size * 0.995 }
               },
               vertexShader: `
+                #include <common>
+                #include <logdepthbuf_pars_vertex>
                 varying vec3 vLocalPos;
                 varying vec3 vWorldPos;
                 varying vec3 vPlanetCenter;
@@ -2640,9 +2818,12 @@ function renderCatalogNodes(onComplete) {
                   vWorldPos = wp.xyz;
                   vPlanetCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
                   gl_Position = projectionMatrix * viewMatrix * wp;
+                  #include <logdepthbuf_vertex>
                 }
               `,
               fragmentShader: `
+                #include <common>
+                #include <logdepthbuf_pars_fragment>
                 uniform float uInnerR;
                 uniform float uOuterR;
                 uniform float uPlanetR;
@@ -2651,34 +2832,47 @@ function renderCatalogNodes(onComplete) {
                 varying vec3 vPlanetCenter;
 
                 void main() {
+                  #include <logdepthbuf_fragment>
                   float r = length(vLocalPos.xy);
                   float t = clamp((r - uInnerR) / (uOuterR - uInnerR), 0.0, 1.0);
 
-                  // Concentric ring structure + Cassini Division (~0.62-0.69) + Encke Gap (~0.87)
-                  float fineBands = 0.78 + 0.22 * sin(t * 95.0) * cos(t * 37.0);
-                  float cassini = 1.0 - smoothstep(0.60, 0.63, t) * (1.0 - smoothstep(0.67, 0.70, t)) * 0.88;
-                  float encke   = 1.0 - smoothstep(0.86, 0.87, t) * (1.0 - smoothstep(0.88, 0.89, t)) * 0.65;
-                  float edgeFade = smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.93, 1.0, t));
+                  // Cassini-calibrated radial structure: C (crepe), B (dense icy), Cassini Division, A, Encke & Keeler gaps
+                  float fineBands = 0.80 + 0.14 * sin(t * 112.0) * cos(t * 43.0) + 0.06 * sin(t * 240.0);
+                  float cToB      = smoothstep(0.18, 0.24, t);
+                  float bToA      = smoothstep(0.66, 0.70, t);
+                  float cassini   = 1.0 - smoothstep(0.60, 0.625, t) * (1.0 - smoothstep(0.665, 0.69, t)) * 0.94;
+                  float encke     = 1.0 - smoothstep(0.865, 0.873, t) * (1.0 - smoothstep(0.881, 0.889, t)) * 0.84;
+                  float keeler    = 1.0 - smoothstep(0.955, 0.962, t) * (1.0 - smoothstep(0.966, 0.972, t)) * 0.72;
+                  float edgeFade  = smoothstep(0.0, 0.045, t) * (1.0 - smoothstep(0.955, 1.0, t));
 
-                  vec3 colInner = vec3(0.68, 0.60, 0.48);
-                  vec3 colMid   = vec3(0.88, 0.82, 0.70);
-                  vec3 colOuter = vec3(0.62, 0.60, 0.56);
-                  vec3 baseCol  = mix(colInner, colMid, smoothstep(0.05, 0.45, t));
-                  baseCol       = mix(baseCol, colOuter, smoothstep(0.65, 0.95, t)) * fineBands;
+                  vec3 colC = vec3(0.42, 0.39, 0.36);
+                  vec3 colB = vec3(0.88, 0.81, 0.68);
+                  vec3 colA = vec3(0.68, 0.65, 0.59);
+                  vec3 baseCol = mix(colC, colB, cToB);
+                  baseCol = mix(baseCol, colA, bToA) * fineBands;
 
-                  // Real-time ray-sphere shadow cast by Saturn onto its own rings (Sun at origin)
+                  // Real-time analytical planet-on-ring ray-sphere shadow (sharp umbra matching 9.5 AU Sun angular size)
                   vec3 toSun = normalize(-vWorldPos);
                   vec3 rel = vWorldPos - vPlanetCenter;
                   float proj = dot(rel, toSun);
                   float shadow = 1.0;
                   if (proj < 0.0) {
                     float perpDist = length(rel - toSun * proj);
-                    shadow = smoothstep(uPlanetR * 0.96, uPlanetR * 1.06, perpDist);
-                    shadow = mix(0.08, 1.0, shadow);
+                    float penumbra = smoothstep(uPlanetR * 0.985, uPlanetR * 1.022, perpDist);
+                    shadow = mix(0.022, 1.0, penumbra);
                   }
 
-                  float alpha = clamp(0.82 * cassini * encke * edgeFade * (0.45 + 0.55 * fineBands), 0.0, 0.92);
-                  gl_FragColor = vec4(baseCol * shadow, alpha);
+                  // Subtle ice-crystal phase response (opposition brightening + faint backlit Mie scatter)
+                  vec3 toCam = normalize(cameraPosition - vWorldPos);
+                  float phase = dot(toSun, toCam);
+                  float forwardGlow = pow(max(-phase, 0.0), 4.0) * 0.24 * (1.0 - cToB * 0.35);
+                  float backScatter = 0.88 + 0.18 * smoothstep(-0.2, 1.0, phase);
+
+                  float opticalDepth = mix(0.15, 0.60, cToB);
+                  opticalDepth = mix(opticalDepth, 0.42, bToA);
+                  float alpha = clamp(opticalDepth * cassini * encke * keeler * edgeFade * (0.72 + 0.28 * fineBands), 0.0, 0.64);
+
+                  gl_FragColor = vec4(baseCol * (backScatter + forwardGlow) * shadow, alpha);
                 }
               `,
               side: THREE.DoubleSide,
@@ -2686,9 +2880,251 @@ function renderCatalogNodes(onComplete) {
               depthWrite: false
             });
             const saturnRing = new THREE.Mesh(saturnRingGeo, saturnRingMat);
-            saturnRing.rotation.x = Math.PI / 2.3;
+            saturnRing.name = "saturn-rings";
+            saturnRing.rotation.x = Math.PI / 2;
             saturnRing.raycast = () => {};
             mesh.add(saturnRing);
+
+            // === SATURN RING ICE BOULDERS & SPARKLING DUST FIELD (GPU INSTANCED) ===
+            (function addSaturnRingDebris() {
+              const sharedTimeUniform = (window._novaGpuBeltUniforms && window._novaGpuBeltUniforms.uTime)
+                ? window._novaGpuBeltUniforms.uTime
+                : { value: 0.0 };
+
+              // 1. 720 sculpted water-ice boulders & shepherd-scale ring chunks
+              const BOULDER_COUNT = 720;
+              const iceGeo = new THREE.SphereGeometry(1.0, 10, 8);
+              const icePos = iceGeo.attributes.position;
+              for (let i = 0; i < icePos.count; i++) {
+                const vx = icePos.getX(i), vy = icePos.getY(i), vz = icePos.getZ(i);
+                const len = Math.hypot(vx, vy, vz) || 1.0;
+                const nx = vx / len, ny = vy / len, nz = vz / len;
+                const lump = fbm3D(nx * 1.9 + 3.4, ny * 1.9 - 2.1, nz * 1.9 + 1.2, 3);
+                const rad = 0.68 + lump * 0.50;
+                icePos.setXYZ(i, nx * rad * 1.18, ny * rad * 0.76, nz * rad * 0.96);
+              }
+              iceGeo.computeVertexNormals();
+
+              const aRingOrbit = new Float32Array(BOULDER_COUNT * 4); // radius, startAngle, zOffset, angSpeed
+              const aRingRock  = new Float32Array(BOULDER_COUNT * 4); // scale, tumbleX, tumbleY, albedo
+
+              for (let i = 0; i < BOULDER_COUNT; i++) {
+                // Sample radial t across C, B, and A rings while carving out the Cassini Division
+                let t = Math.random();
+                if (t > 0.605 && t < 0.685) {
+                  t = (Math.random() < 0.5) ? (0.22 + Math.random() * 0.37) : (0.70 + Math.random() * 0.27);
+                }
+                const r = innerR + t * (outerR - innerR);
+                const angle = Math.random() * Math.PI * 2.0;
+                const zOff = (Math.random() - 0.5) * 2.0 * (item.size * 0.017);
+                const angSpeed = 0.14 / Math.pow(r / item.size, 1.5);
+
+                const i4 = i * 4;
+                aRingOrbit[i4]     = r;
+                aRingOrbit[i4 + 1] = angle;
+                aRingOrbit[i4 + 2] = zOff;
+                aRingOrbit[i4 + 3] = angSpeed;
+
+                const sizeRoll = Math.pow(Math.random(), 2.2);
+                aRingRock[i4]     = item.size * (0.006 + sizeRoll * 0.020);
+                aRingRock[i4 + 1] = (Math.random() - 0.5) * 0.55;
+                aRingRock[i4 + 2] = (Math.random() - 0.5) * 0.55;
+                aRingRock[i4 + 3] = 0.72 + Math.random() * 0.34;
+              }
+
+              iceGeo.setAttribute("aRingOrbit", new THREE.InstancedBufferAttribute(aRingOrbit, 4));
+              iceGeo.setAttribute("aRingRock",  new THREE.InstancedBufferAttribute(aRingRock, 4));
+
+              const iceBoulderMat = new THREE.ShaderMaterial({
+                uniforms: {
+                  uTime: sharedTimeUniform,
+                  uPlanetR: { value: item.size * 0.995 }
+                },
+                vertexShader: `
+                  #include <common>
+                  #include <logdepthbuf_pars_vertex>
+                  attribute vec4 aRingOrbit;
+                  attribute vec4 aRingRock;
+                  uniform float uTime;
+                  varying vec3 vWorldNormal;
+                  varying vec3 vWorldPos;
+                  varying vec3 vPlanetCenter;
+                  varying float vAlbedo;
+
+                  mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0,0.0,0.0, 0.0,c,-s, 0.0,s,c); }
+                  mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c,-s,0.0, s,c,0.0, 0.0,0.0,1.0); }
+
+                  void main() {
+                    float r = aRingOrbit.x;
+                    float theta = aRingOrbit.y + uTime * aRingOrbit.w;
+                    vec3 center = vec3(cos(theta) * r, sin(theta) * r, aRingOrbit.z);
+
+                    vec3 triaxial = vec3(
+                      0.78 + 0.44 * fract(sin(aRingOrbit.y * 23.1) * 43758.5453),
+                      0.74 + 0.42 * fract(sin(aRingRock.y * 41.7 + r) * 24634.6345),
+                      0.76 + 0.46 * fract(sin(aRingRock.z * 59.3 + aRingOrbit.y) * 19453.2134)
+                    );
+
+                    mat3 spin = rotZ(uTime * aRingRock.z + aRingOrbit.y) * rotX(uTime * aRingRock.y);
+                    vec3 localPos = center + spin * (position * triaxial * aRingRock.x);
+
+                    vec4 wp = modelMatrix * vec4(localPos, 1.0);
+                    vWorldPos = wp.xyz;
+                    vPlanetCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+                    vWorldNormal = normalize(mat3(modelMatrix) * (spin * (normal / triaxial)));
+                    vAlbedo = aRingRock.w;
+
+                    gl_Position = projectionMatrix * viewMatrix * wp;
+                    #include <logdepthbuf_vertex>
+                  }
+                `,
+                fragmentShader: `
+                  #include <common>
+                  #include <logdepthbuf_pars_fragment>
+                  uniform float uPlanetR;
+                  varying vec3 vWorldNormal;
+                  varying vec3 vWorldPos;
+                  varying vec3 vPlanetCenter;
+                  varying float vAlbedo;
+
+                  void main() {
+                    #include <logdepthbuf_fragment>
+                    vec3 N = normalize(vWorldNormal);
+                    vec3 L = normalize(-vWorldPos);
+                    vec3 V = normalize(cameraPosition - vWorldPos);
+
+                    // Analytical Saturn planet-on-boulder shadow
+                    vec3 rel = vWorldPos - vPlanetCenter;
+                    float proj = dot(rel, L);
+                    float shadow = 1.0;
+                    if (proj < 0.0) {
+                      float perpDist = length(rel - L * proj);
+                      shadow = mix(0.03, 1.0, smoothstep(uPlanetR * 0.985, uPlanetR * 1.022, perpDist));
+                    }
+
+                    float diff = smoothstep(-0.06, 0.92, dot(N, L));
+                    float spec = pow(max(dot(reflect(-L, N), V), 0.0), 18.0) * 0.28 * diff;
+
+                    // Dirty water-ice & frost-coated silicate palette
+                    vec3 darkIce = vec3(0.035, 0.038, 0.046);
+                    vec3 litIce  = mix(vec3(0.76, 0.71, 0.62), vec3(0.95, 0.93, 0.89), clamp(vAlbedo - 0.12, 0.0, 1.0));
+                    vec3 col = mix(darkIce, litIce + vec3(spec), 0.05 + 0.95 * diff * shadow);
+
+                    gl_FragColor = vec4(col, 1.0);
+                  }
+                `
+              });
+
+              const saturnRingBoulders = new THREE.InstancedMesh(iceGeo, iceBoulderMat, BOULDER_COUNT);
+              saturnRingBoulders.name = "saturn-ring-ice-boulders";
+              saturnRingBoulders.frustumCulled = false;
+              saturnRingBoulders.raycast = () => {};
+              saturnRing.add(saturnRingBoulders);
+
+              // 2. 2,200 sparkling ice-dust & micro-gravel motes orbiting through the ring plane
+              const DUST_COUNT = 2200;
+              const dustPos    = new Float32Array(DUST_COUNT * 3);
+              const dustOrbit  = new Float32Array(DUST_COUNT * 4);
+              const dustStyle  = new Float32Array(DUST_COUNT * 2); // size, brightness
+
+              for (let i = 0; i < DUST_COUNT; i++) {
+                let t = Math.random();
+                if (t > 0.605 && t < 0.685) {
+                  t = (Math.random() < 0.55) ? (0.20 + Math.random() * 0.39) : (0.695 + Math.random() * 0.29);
+                }
+                const r = innerR + t * (outerR - innerR);
+                const angle = Math.random() * Math.PI * 2.0;
+                const zOff = (Math.random() - 0.5) * 2.0 * (item.size * 0.022);
+                const angSpeed = 0.14 / Math.pow(r / item.size, 1.5);
+
+                dustPos[i * 3]     = Math.cos(angle) * r;
+                dustPos[i * 3 + 1] = Math.sin(angle) * r;
+                dustPos[i * 3 + 2] = zOff;
+
+                const i4 = i * 4;
+                dustOrbit[i4]     = r;
+                dustOrbit[i4 + 1] = angle;
+                dustOrbit[i4 + 2] = zOff;
+                dustOrbit[i4 + 3] = angSpeed;
+
+                dustStyle[i * 2]     = 1.4 + Math.pow(Math.random(), 2.0) * 3.8;
+                dustStyle[i * 2 + 1] = 0.45 + Math.random() * 0.55;
+              }
+
+              const dustGeo = new THREE.BufferGeometry();
+              dustGeo.setAttribute("position",   new THREE.BufferAttribute(dustPos, 3));
+              dustGeo.setAttribute("aDustOrbit", new THREE.BufferAttribute(dustOrbit, 4));
+              dustGeo.setAttribute("aDustStyle", new THREE.BufferAttribute(dustStyle, 2));
+
+              const dustMat = new THREE.ShaderMaterial({
+                uniforms: {
+                  uTime: sharedTimeUniform,
+                  uPlanetR: { value: item.size * 0.995 }
+                },
+                vertexShader: `
+                  #include <common>
+                  #include <logdepthbuf_pars_vertex>
+                  attribute vec4 aDustOrbit;
+                  attribute vec2 aDustStyle;
+                  uniform float uTime;
+                  varying vec3 vWorldPos;
+                  varying vec3 vPlanetCenter;
+                  varying float vBright;
+
+                  void main() {
+                    float r = aDustOrbit.x;
+                    float theta = aDustOrbit.y + uTime * aDustOrbit.w;
+                    vec3 localPos = vec3(cos(theta) * r, sin(theta) * r, aDustOrbit.z);
+                    vec4 wp = modelMatrix * vec4(localPos, 1.0);
+                    vWorldPos = wp.xyz;
+                    vPlanetCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+                    vBright = aDustStyle.y;
+
+                    vec4 mvPosition = viewMatrix * wp;
+                    gl_Position = projectionMatrix * mvPosition;
+                    float dist = max(0.35, -mvPosition.z);
+                    gl_PointSize = clamp(aDustStyle.x * (18.0 / dist), 1.1, 6.5);
+                    #include <logdepthbuf_vertex>
+                  }
+                `,
+                fragmentShader: `
+                  #include <common>
+                  #include <logdepthbuf_pars_fragment>
+                  uniform float uPlanetR;
+                  varying vec3 vWorldPos;
+                  varying vec3 vPlanetCenter;
+                  varying float vBright;
+
+                  void main() {
+                    #include <logdepthbuf_fragment>
+                    float d = length(gl_PointCoord - vec2(0.5));
+                    if (d > 0.5) discard;
+                    float core = pow(1.0 - d * 2.0, 1.8);
+
+                    vec3 L = normalize(-vWorldPos);
+                    vec3 rel = vWorldPos - vPlanetCenter;
+                    float proj = dot(rel, L);
+                    float shadow = 1.0;
+                    if (proj < 0.0) {
+                      float perpDist = length(rel - L * proj);
+                      shadow = mix(0.02, 1.0, smoothstep(uPlanetR * 0.985, uPlanetR * 1.022, perpDist));
+                    }
+
+                    vec3 iceTint = mix(vec3(0.84, 0.78, 0.68), vec3(0.98, 0.97, 0.94), vBright);
+                    gl_FragColor = vec4(iceTint * shadow, core * (0.38 + 0.52 * vBright) * shadow);
+                  }
+                `,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+              });
+
+              const saturnRingDust = new THREE.Points(dustGeo, dustMat);
+              saturnRingDust.name = "saturn-ring-ice-dust";
+              saturnRingDust.frustumCulled = false;
+              saturnRingDust.raycast = () => {};
+              saturnRing.add(saturnRingDust);
+            })();
           }
         } else {
           applyCosmicDepthProportions(item);
@@ -2919,14 +3355,156 @@ function applyCharacteristicTexturesToScene() {
               obj.add(createAnimatedCoronaLayer((meta && meta.size) ? meta.size : 2.5));
             }
           } else if (isSelfLuminous) {
-            obj.material = new THREE.MeshStandardMaterial({
-              map: procTex,
-              emissiveMap: procTex,
-              emissive: new THREE.Color(0xffffff),
-              emissiveIntensity: 1.15,
-              roughness: 0.9,
-              metalness: 0.0
+            obj.userData._isSelfLuminousStar = true;
+            const starId = String((meta && meta.id) || '').toLowerCase();
+            const isSupergiant = (starId === 'stephenson-2-18' || starId === 'betelgeuse' || kind === 'stephenson');
+            const isRedDwarf   = (starId === 'trappist-1' || starId === 'barnards-star' || starId === 'proxima-centauri' || kind === 'star-m');
+            const isBlueWhite  = (starId === 'sirius' || kind === 'star-a' || kind === 'star-b' || kind === 'star-o');
+            const isWarmYellow = (starId === 'polaris' || starId === 'alpha-centauri' || kind === 'star-f' || kind === 'star-g');
+
+            const starUniforms = {
+              uTime: (window.sunShaderUniforms && window.sunShaderUniforms.uTime) ? window.sunShaderUniforms.uTime : { value: 0.0 },
+              uColDeep:  { value: new THREE.Color(isSupergiant ? 0x3b0904 : isRedDwarf ? 0x450a0a : isBlueWhite ? 0x93c5fd : isWarmYellow ? 0xd9a04a : 0x7c2d12) },
+              uColMid:   { value: new THREE.Color(isSupergiant ? 0xc23b16 : isRedDwarf ? 0xdc2626 : isBlueWhite ? 0xe0f2fe : isWarmYellow ? 0xfef3c7 : 0xf97316) },
+              uColHot:   { value: new THREE.Color(isSupergiant ? 0xffb35c : isRedDwarf ? 0xff9e64 : isBlueWhite ? 0xffffff : isWarmYellow ? 0xffffff : 0xfff7ed) },
+              uColLimb:  { value: new THREE.Color(isSupergiant ? 0x7f1d1d : isRedDwarf ? 0x991b1b : isBlueWhite ? 0xbfdbfe : isWarmYellow ? 0xf5d08a : 0xc2410c) },
+              uCellFreq: { value: isSupergiant ? 5.8 : isRedDwarf ? 12.5 : 22.0 },
+              uContrast: { value: isSupergiant ? 0.92 : isRedDwarf ? 0.72 : 0.24 },
+              uSpotStr:  { value: isRedDwarf ? 0.45 : isSupergiant ? 0.28 : 0.05 }
+            };
+
+            obj.material = new THREE.ShaderMaterial({
+              uniforms: starUniforms,
+              depthWrite: true,
+              depthTest: true,
+              vertexShader: `
+                #include <common>
+                #include <logdepthbuf_pars_vertex>
+                varying vec3 vLocalPos;
+                varying vec3 vWorldNormal;
+                varying vec3 vViewDir;
+                void main() {
+                  vLocalPos = normalize(position);
+                  vec4 wp = modelMatrix * vec4(position, 1.0);
+                  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                  vViewDir = normalize(cameraPosition - wp.xyz);
+                  gl_Position = projectionMatrix * viewMatrix * wp;
+                  #include <logdepthbuf_vertex>
+                }
+              `,
+              fragmentShader: `
+                #include <common>
+                #include <logdepthbuf_pars_fragment>
+                uniform float uTime;
+                uniform vec3 uColDeep;
+                uniform vec3 uColMid;
+                uniform vec3 uColHot;
+                uniform vec3 uColLimb;
+                uniform float uCellFreq;
+                uniform float uContrast;
+                uniform float uSpotStr;
+                varying vec3 vLocalPos;
+                varying vec3 vWorldNormal;
+                varying vec3 vViewDir;
+
+                float hash(vec3 p) {
+                  p = fract(p * vec3(443.897, 441.423, 437.195));
+                  p += dot(p, p.yzx + 19.19);
+                  return fract((p.x + p.y) * p.z);
+                }
+                float noise3D(vec3 p) {
+                  vec3 i = floor(p), f = fract(p);
+                  f = f * f * (3.0 - 2.0 * f);
+                  return mix(
+                    mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+                    mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y),
+                    f.z
+                  );
+                }
+                float fbm(vec3 p) {
+                  float v = 0.0, a = 0.5;
+                  for (int i = 0; i < 4; i++) { v += a * noise3D(p); p = p * 2.05 + vec3(11.3, -7.4, 15.1); a *= 0.5; }
+                  return v;
+                }
+
+                void main() {
+                  #include <logdepthbuf_fragment>
+                  float t = uTime * 0.14;
+                  vec3 p = normalize(vLocalPos);
+                  vec3 warp = vec3(
+                    fbm(p * (uCellFreq * 0.45) + vec3(t, -t * 0.8, t * 0.5)),
+                    fbm(p * (uCellFreq * 0.45) + vec3(-t * 0.7, t, 5.2)),
+                    fbm(p * (uCellFreq * 0.45) + vec3(3.1, -t * 0.9, t * 0.6))
+                  );
+                  float cells = fbm(p * uCellFreq + warp * 1.45 + vec3(t * 0.5, -t * 0.4, t * 0.35));
+                  float fine  = fbm(p * (uCellFreq * 2.4) - warp * 1.1 - vec3(t * 0.7));
+                  float spots = smoothstep(0.66, 0.86, fbm(p * 4.5 + vec3(2.1, -3.4, 1.8))) * uSpotStr;
+
+                  float heat = mix(0.62, 1.0, clamp(cells * 0.68 + fine * 0.32, 0.0, 1.0));
+                  heat = mix(0.84, heat, uContrast) - spots * 0.58;
+                  heat = clamp(heat, 0.0, 1.15);
+
+                  vec3 surfCol = (heat < 0.45)
+                    ? mix(uColDeep, uColMid, heat / 0.45)
+                    : mix(uColMid, uColHot, clamp((heat - 0.45) / 0.62, 0.0, 1.0));
+
+                  // Physical Eddington limb darkening (always 100% self-luminous, never shadowed by Sol)
+                  float mu = clamp(dot(normalize(vWorldNormal), normalize(vViewDir)), 0.0, 1.0);
+                  float limbDark = 0.54 + 0.52 * pow(max(mu, 0.0001), 0.48);
+                  float limbMix  = pow(max(mu, 0.0001), 0.58);
+                  vec3 finalCol  = mix(uColLimb, surfCol, 0.30 + 0.70 * limbMix) * limbDark;
+
+                  gl_FragColor = vec4(finalCol, 1.0);
+                }
+              `
             });
+
+            // Subtle linear-radius volumetric stellar corona shell (no ring-light hoop)
+            if (!obj.getObjectByName("stellar-corona-shell") && (isSupergiant || isRedDwarf || isWarmYellow || isBlueWhite)) {
+              const sRad = (meta && meta.size) ? meta.size : 1.0;
+              const cGeo = new THREE.SphereGeometry(sRad * 1.38, 48, 48);
+              const cMat = new THREE.ShaderMaterial({
+                uniforms: {
+                  uCoronaCol: { value: new THREE.Color(isSupergiant ? 0xea580c : isRedDwarf ? 0xdc2626 : isBlueWhite ? 0x93c5fd : 0xfde68a) }
+                },
+                transparent: true,
+                depthWrite: false,
+                side: THREE.BackSide,
+                blending: THREE.AdditiveBlending,
+                vertexShader: `
+                  #include <common>
+                  #include <logdepthbuf_pars_vertex>
+                  varying vec3 vWorldNormal;
+                  varying vec3 vViewDir;
+                  void main() {
+                    vec4 wp = modelMatrix * vec4(position, 1.0);
+                    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                    vViewDir = normalize(cameraPosition - wp.xyz);
+                    gl_Position = projectionMatrix * viewMatrix * wp;
+                    #include <logdepthbuf_vertex>
+                  }
+                `,
+                fragmentShader: `
+                  #include <common>
+                  #include <logdepthbuf_pars_fragment>
+                  uniform vec3 uCoronaCol;
+                  varying vec3 vWorldNormal;
+                  varying vec3 vViewDir;
+                  void main() {
+                    #include <logdepthbuf_fragment>
+                    float ndotv = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
+                    float projR = 1.38 * sqrt(max(0.0, 1.0 - ndotv * ndotv));
+                    float d = clamp((projR - 1.0) / 0.38, 0.0, 1.0);
+                    float glow = exp(-d * 5.2) * pow(1.0 - d, 1.6) * 0.42;
+                    gl_FragColor = vec4(uCoronaCol, glow);
+                  }
+                `
+              });
+              const cMesh = new THREE.Mesh(cGeo, cMat);
+              cMesh.name = "stellar-corona-shell";
+              cMesh.raycast = () => {};
+              obj.add(cMesh);
+            }
           } else {
             const isOceanWorld = (kind === 'earth');
             const isGasGiant = (kind === 'jupiter' || kind === 'saturn' || kind === 'uranus' || kind === 'neptune' || kind === 'venus');

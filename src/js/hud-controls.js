@@ -134,6 +134,33 @@
         syncHud();
       });
     });
+
+    // Auto-hide the Solar System timeline bar when camera moves into interstellar/galactic space
+    hudEl.style.transition = "opacity 0.35s ease, transform 0.35s ease";
+    let _lastSolarVis = null;
+    const syncEphemerisVisibility = () => {
+      const txt = document.body ? document.body.innerText : "";
+      const trvMatch = txt.match(/TRV\s*[\d.,]+\s*(km|AU|ly|kly|Mly|Mpc|Gly)/i);
+      const rngMatch = txt.match(/RNG\s*[\d.,]+\s*(km|AU|ly|kly|Mly|Mpc|Gly)/i);
+      if (!rngMatch && !trvMatch) return;
+
+      const isSolarUnit = (u) => {
+        const l = String(u || "").toLowerCase();
+        return l === "km" || l === "au";
+      };
+      const inSolarSystem = trvMatch
+        ? isSolarUnit(trvMatch[1])
+        : isSolarUnit(rngMatch[1]);
+
+      if (inSolarSystem !== _lastSolarVis) {
+        _lastSolarVis = inSolarSystem;
+        hudEl.style.setProperty("opacity", inSolarSystem ? "1" : "0", "important");
+        hudEl.style.setProperty("pointer-events", inSolarSystem ? "auto" : "none", "important");
+        hudEl.style.setProperty("transform", inSolarSystem ? "translateY(0)" : "translateY(-6px)", "important");
+      }
+    };
+    syncEphemerisVisibility();
+    window._novaEphemerisAutoHide = setInterval(syncEphemerisVisibility, 250);
   }
 
   window.updateKeplerianOrbits = function (planets, paused) {
