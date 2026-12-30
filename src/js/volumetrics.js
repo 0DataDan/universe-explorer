@@ -155,10 +155,10 @@ import { fbm3D, ridgedFbm3D, noise3D, colorRamp } from './textures.js';
       }
 
       const volumetricIds = [
-        'andromeda', 'triangulum', 'sombrero-galaxy', 'messier-87', 'bootes-void',
+        'andromeda', 'triangulum', 'sombrero-galaxy',
         'el-gordo', 'centaurus-a', 'crab-nebula', 'eagle-nebula',
         'orion-nebula', 'lmc', 'smc', 'great-attractor',
-        'shapley-supercluster', 'smacs-0723', 'gn-z11'
+        'shapley-supercluster', 'gn-z11'
       ];
 
       

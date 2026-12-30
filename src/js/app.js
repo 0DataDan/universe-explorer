@@ -1350,15 +1350,16 @@ function animate(time = performance.now()) {
       const mMesh = window.moonMeshRef || engine.moonMeshRef;
       if (eMesh && mMesh) {
         if (!engine.isOrbitPaused) {
-          engine.moonOrbitAngle -= 0.025;
+          engine.moonOrbitAngle -= 0.0016;
         }
-        const orbitRadius = 1.65;
+        const orbitRadius = 1.35;
         mMesh.position.set(
           eMesh.position.x + Math.cos(engine.moonOrbitAngle) * orbitRadius,
-          eMesh.position.y + Math.sin(engine.moonOrbitAngle) * 0.18,
+          eMesh.position.y + Math.sin(engine.moonOrbitAngle) * 0.12,
           eMesh.position.z + Math.sin(engine.moonOrbitAngle) * orbitRadius
         );
-        mMesh.rotation.y += 0.015;
+        // Tidally locked to Earth (same lunar hemisphere stays oriented inward)
+        mMesh.rotation.y = -engine.moonOrbitAngle + Math.PI;
         mMesh.visible = eMesh.visible;
         if (engine.moonOrbitRingRef) {
           engine.moonOrbitRingRef.position.copy(eMesh.position);

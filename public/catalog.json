@@ -3,7 +3,7 @@
     "id": "sun",
     "name": "The Sun (Sol)",
     "tier": 1,
-    "size": 2.2,
+    "size": 1.95,
     "position": [
       0,
       0,
@@ -26,9 +26,9 @@
     "id": "mercury",
     "name": "Mercury",
     "tier": 1,
-    "size": 0.28,
+    "size": 0.17,
     "position": [
-      5.2,
+      8.0,
       0,
       0
     ],
@@ -36,7 +36,7 @@
     "type": "Terrestrial Planet",
     "distance": "1.04 AU",
     "scale_order": "10^10 m",
-    "summary": "The smallest planet and closest to the Sun, with a heavily cratered silicate crust and Caloris impact basin experiencing swings between 430°C and -180°C.",
+    "summary": "The smallest planet and closest to the Sun, with a heavily cratered silicate crust and Caloris impact basin experiencing swings between 430\u00b0C and -180\u00b0C.",
     "kind": "planet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
@@ -49,9 +49,9 @@
     "id": "venus",
     "name": "Venus",
     "tier": 1,
-    "size": 0.5,
+    "size": 0.3,
     "position": [
-      8.0,
+      12.2,
       0,
       0
     ],
@@ -72,9 +72,9 @@
     "id": "earth",
     "name": "Earth",
     "tier": 1,
-    "size": 0.55,
+    "size": 0.34,
     "position": [
-      11.8,
+      17.2,
       0,
       0
     ],
@@ -95,9 +95,9 @@
     "id": "moon",
     "name": "The Moon (Luna)",
     "tier": 1,
-    "size": 0.19,
+    "size": 0.1,
     "position": [
-      13.25,
+      18.55,
       0,
       0
     ],
@@ -118,9 +118,9 @@
     "id": "mars",
     "name": "Mars",
     "tier": 1,
-    "size": 0.42,
+    "size": 0.24,
     "position": [
-      15.6,
+      22.8,
       0,
       0
     ],
@@ -141,9 +141,9 @@
     "id": "ceres",
     "name": "1 Ceres",
     "tier": 1,
-    "size": 0.3,
+    "size": 0.24,
     "position": [
-      19.6,
+      29.0,
       0,
       0
     ],
@@ -164,9 +164,9 @@
     "id": "jupiter",
     "name": "Jupiter",
     "tier": 1,
-    "size": 1.25,
+    "size": 0.88,
     "position": [
-      25.5,
+      37.5,
       0,
       0
     ],
@@ -187,9 +187,9 @@
     "id": "saturn",
     "name": "Saturn",
     "tier": 1,
-    "size": 1.05,
+    "size": 0.76,
     "position": [
-      33.0,
+      49.5,
       0,
       0
     ],
@@ -210,9 +210,9 @@
     "id": "uranus",
     "name": "Uranus",
     "tier": 1,
-    "size": 0.8,
+    "size": 0.56,
     "position": [
-      40.5,
+      61.5,
       0,
       0
     ],
@@ -233,9 +233,9 @@
     "id": "neptune",
     "name": "Neptune",
     "tier": 1,
-    "size": 0.78,
+    "size": 0.54,
     "position": [
-      47.0,
+      73.0,
       0,
       0
     ],
@@ -256,11 +256,11 @@
     "id": "oumuamua",
     "name": "1I/'Oumuamua",
     "tier": 1,
-    "size": 0.28,
+    "size": 0.2,
     "position": [
-      22.0,
-      12.0,
-      -18.0
+      44.0,
+      20.0,
+      -24.0
     ],
     "color": 16281969,
     "type": "Interstellar Object (Hyperbolic)",
@@ -279,17 +279,17 @@
     "id": "halley-comet",
     "name": "1P/Halley (Halley's Comet)",
     "tier": 1,
-    "size": 0.32,
+    "size": 0.26,
     "position": [
-      16.5,
+      22.0,
       0,
-      7.0
+      10.5
     ],
     "color": 8246268,
     "type": "Periodic Comet",
     "distance": "17.8 AU (Mean)",
     "scale_order": "10^12 m",
-    "summary": "The premier short-period comet, returning every 75–76 years along a highly inclined, retrograde Keplerian ellipse.",
+    "summary": "The premier short-period comet, returning every 75\u201376 years along a highly inclined, retrograde Keplerian ellipse.",
     "kind": "comet",
     "imagery": "observed",
     "haloMultiplier": 1.15,
@@ -302,11 +302,11 @@
     "id": "sedna",
     "name": "90377 Sedna",
     "tier": 1,
-    "size": 0.36,
+    "size": 0.3,
     "position": [
-      56.0,
-      6.0,
-      -26.0
+      84.0,
+      8.0,
+      -34.0
     ],
     "color": 12131356,
     "type": "Detached Trans-Neptunian Object",
@@ -542,7 +542,7 @@
     "type": "Extreme Red Hypergiant (M6)",
     "distance": "18,900 ly",
     "scale_order": "10^20 m (~2,150 R_sun)",
-    "summary": "One of the largest known stars in the universe, an extreme red hypergiant with an estimated radius of 2,150 solar radii—large enough to engulf Saturn's orbit.",
+    "summary": "One of the largest known stars in the universe, an extreme red hypergiant with an estimated radius of 2,150 solar radii\u2014large enough to engulf Saturn's orbit.",
     "kind": "star",
     "imagery": "illustrative",
     "haloMultiplier": 1.15,
@@ -761,7 +761,7 @@
   },
   {
     "id": "bootes-void",
-    "name": "Boötes Void (The Great Nothing)",
+    "name": "Bo\u00f6tes Void (The Great Nothing)",
     "tier": 4,
     "size": 9.5,
     "position": [

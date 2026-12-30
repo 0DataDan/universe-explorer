@@ -5,6 +5,7 @@ import {
   colorRamp, buildNASACanvasTexture, classifyMeshTextureKind
 } from './textures.js';
 import { createAnimatedSunMaterial, createAnimatedCoronaLayer } from './shaders/sun.js';
+import { createRelativisticBlackHoleMaterial, createRelativisticJetMaterial } from './shaders/blackhole.js';
 import { buildVolumetricCelestialStructures, createProceduralCloudTexture, createFbmNebulaTexture } from './volumetrics.js';
 import { enforceSceneDepthOcclusion } from './depth-engine.js';
 
@@ -285,7 +286,7 @@ function buildUniformCelestialSkybox() {
       engine.scene.add(engine.celestialSkyboxGroup);
 
       // 3. Subtle Inner Solar System Zodiacal Dust Glow (warm ecliptic presence around the Sun)
-      const zGeo = new THREE.PlaneGeometry(110, 110);
+      const zGeo = new THREE.PlaneGeometry(165, 165);
       const zMat = new THREE.ShaderMaterial({
         uniforms: {
           uOpacity: { value: 1.0 }
@@ -627,7 +628,7 @@ function buildAsteroidBelt() {
         engine.asteroidBelt,
         900,           // Sparse background dust grains
         24,            // Minimal legacy boulders
-        24.8, 33.2,    // Scaled 1.45x span between Mars (22.6) & Jupiter (37.0), centered on Ceres (28.4)
+        36.8, 47.4,    // Scaled 1.45x span between Mars (33.1) & Jupiter (54.4), centered on Ceres (42.1)
         4.20,          // Volumetric 3D vertical scatter enveloping Ceres's 10.59 deg inclination
         0x1e293b,      // Deep charcoal shadow
         0x64748b,      // Muted slate body
@@ -641,7 +642,7 @@ function buildAsteroidBelt() {
         engine.asteroidBelt,
         1100,          // Sparse outer planetesimal dust
         24,            // Minimal legacy boulders
-        71.0, 94.0,    // Scaled 1.45x scattered zone beyond Neptune (68.2)
+        111.0, 144.0,  // Scaled 1.45x scattered zone beyond Neptune (105.9)
         4.50,          // High vertical inclination scatter
         0x1e293b,      // Deep charcoal shadow
         0x475569,      // Muted cool slate
@@ -675,8 +676,8 @@ function buildAsteroidBelt() {
 
         for (let i = 0; i < TOTAL_ROCKS; i++) {
           const isMain = i < MAIN_COUNT;
-          const innerR = isMain ? 24.5 : 70.5;
-          const outerR = isMain ? 33.6 : 95.0;
+          const innerR = isMain ? 36.4 : 110.5;
+          const outerR = isMain ? 47.8 : 145.0;
           const thickY = isMain ? 4.40 : 4.80;
           const baseScale = isMain ? 0.026 : 0.044;
 
@@ -835,6 +836,162 @@ function renderCatalogNodes(onComplete) {
       let _nodeIdx = 0;
       let _finalized = false;
 
+      // Reusable crisp JWST 6-point hexagonal diffraction-spike star sprite
+      let _jwstSpikeTex = null;
+      function createJWSTStarSprite(hexColor, size, opacity = 0.96) {
+        if (!_jwstSpikeTex) {
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 256;
+          const ctx = c.getContext('2d');
+          const cx = 128, cy = 128;
+
+          // Tight blazing pinpoint core + soft Airy halo
+          const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, 46);
+          core.addColorStop(0.0,  'rgba(255,255,255,1.0)');
+          core.addColorStop(0.10, 'rgba(255,255,255,0.95)');
+          core.addColorStop(0.28, 'rgba(225,240,255,0.42)');
+          core.addColorStop(0.65, 'rgba(180,215,255,0.08)');
+          core.addColorStop(1.0,  'rgba(0,0,0,0.0)');
+          ctx.fillStyle = core;
+          ctx.fillRect(0, 0, 256, 256);
+
+          // 6 primary hexagonal mirror diffraction spikes (60° apart) + 2 faint horizontal strut spikes
+          const drawSpike = (angleRad, len, halfW, alpha) => {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(angleRad);
+            const g = ctx.createLinearGradient(-len, 0, len, 0);
+            g.addColorStop(0.0,  'rgba(255,255,255,0.0)');
+            g.addColorStop(0.35, `rgba(230,242,255,${alpha * 0.35})`);
+            g.addColorStop(0.5,  `rgba(255,255,255,${alpha})`);
+            g.addColorStop(0.65, `rgba(230,242,255,${alpha * 0.35})`);
+            g.addColorStop(1.0,  'rgba(255,255,255,0.0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(-len, 0);
+            ctx.lineTo(0, -halfW);
+            ctx.lineTo(len, 0);
+            ctx.lineTo(0, halfW);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          };
+          drawSpike(0, 118, 1.5, 0.88);
+          drawSpike(Math.PI / 3, 118, 1.5, 0.88);
+          drawSpike((2 * Math.PI) / 3, 118, 1.5, 0.88);
+          drawSpike(Math.PI / 2, 62, 1.0, 0.34);
+
+          _jwstSpikeTex = new THREE.CanvasTexture(c);
+          _jwstSpikeTex.colorSpace = THREE.SRGBColorSpace;
+          _jwstSpikeTex.needsUpdate = true;
+        }
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: _jwstSpikeTex,
+          color: new THREE.Color(hexColor),
+          transparent: true,
+          opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        }));
+        sp.scale.set(size, size, 1);
+        sp.raycast = () => {};
+        return sp;
+      }
+
+      // Reusable 3D volumetric FBM-warped shader for nebulae, Magellanic clouds, and cosmic filaments
+      function createVolumetricCloudMaterial(opts = {}) {
+        const sharedTime = (window.sunShaderUniforms && window.sunShaderUniforms.uTime)
+          ? window.sunShaderUniforms.uTime
+          : { value: 0.0 };
+        return new THREE.ShaderMaterial({
+          uniforms: {
+            uTime:    sharedTime,
+            uColCore: { value: new THREE.Color(opts.core !== undefined ? opts.core : 0xfff1f2) },
+            uColMid:  { value: new THREE.Color(opts.mid  !== undefined ? opts.mid  : 0xec4899) },
+            uColEdge: { value: new THREE.Color(opts.edge !== undefined ? opts.edge : 0x312e81) },
+            uDensity: { value: opts.density !== undefined ? opts.density : 0.68 },
+            uScale:   { value: opts.scale   !== undefined ? opts.scale   : 3.4 },
+            uSeed:    { value: opts.seed    !== undefined ? opts.seed    : 1.0 }
+          },
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          vertexShader: `
+            #include <common>
+            #include <logdepthbuf_pars_vertex>
+            varying vec3 vLocalPos;
+            varying vec3 vWorldNormal;
+            varying vec3 vViewDir;
+            void main() {
+              vLocalPos = normalize(position + vec3(1e-4));
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWorldNormal = normalize(mat3(modelMatrix) * normal);
+              vViewDir = normalize(cameraPosition - wp.xyz);
+              gl_Position = projectionMatrix * viewMatrix * wp;
+              #include <logdepthbuf_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <common>
+            #include <logdepthbuf_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uColCore;
+            uniform vec3 uColMid;
+            uniform vec3 uColEdge;
+            uniform float uDensity;
+            uniform float uScale;
+            uniform float uSeed;
+            varying vec3 vLocalPos;
+            varying vec3 vWorldNormal;
+            varying vec3 vViewDir;
+
+            float hash31(vec3 p) {
+              p = fract(p * vec3(443.897, 441.423, 437.195));
+              p += dot(p, p.yzx + 19.19);
+              return fract((p.x + p.y) * p.z);
+            }
+            float noise3(vec3 p) {
+              vec3 i = floor(p), f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(mix(hash31(i), hash31(i+vec3(1,0,0)), f.x), mix(hash31(i+vec3(0,1,0)), hash31(i+vec3(1,1,0)), f.x), f.y),
+                mix(mix(hash31(i+vec3(0,0,1)), hash31(i+vec3(1,0,1)), f.x), mix(hash31(i+vec3(0,1,1)), hash31(i+vec3(1,1,1)), f.x), f.y),
+                f.z
+              );
+            }
+            float fbm3(vec3 p) {
+              float v = 0.0, a = 0.52;
+              for (int i = 0; i < 4; i++) {
+                v += a * noise3(p);
+                p = p * 2.07 + vec3(9.2, -6.4, 5.7);
+                a *= 0.5;
+              }
+              return v;
+            }
+            void main() {
+              #include <logdepthbuf_fragment>
+              float t = uTime * 0.04;
+              vec3 p = vLocalPos * uScale + vec3(uSeed * 3.1, -uSeed * 1.9, uSeed * 2.3);
+              vec3 q = vec3(
+                fbm3(p + vec3(t, 0.0, -t)),
+                fbm3(p + vec3(4.2, -t * 0.7, 1.8)),
+                fbm3(p + vec3(-2.6, 3.1, t * 0.8))
+              );
+              float wisps = fbm3(p + q * 1.85);
+              float ridges = pow(clamp(1.0 - abs(wisps * 2.0 - 1.0), 0.0, 1.0), 1.65);
+              float ndotv = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
+              float edgeSoft = pow(clamp(ndotv, 0.0, 1.0), 1.45);
+              vec3 col = mix(uColEdge, uColMid, smoothstep(0.18, 0.68, wisps));
+              col = mix(col, uColCore, smoothstep(0.62, 0.96, wisps * 0.7 + ridges * 0.35));
+              float alpha = clamp((wisps * 0.62 + ridges * 0.38) * edgeSoft * uDensity, 0.0, 0.90);
+              gl_FragColor = vec4(col * (0.76 + 0.52 * ridges), alpha);
+            }
+          `
+        });
+      }
+
       function buildSingleCatalogNode(item, index) {
         if (item.id === "oort-cloud") return;
 
@@ -848,7 +1005,7 @@ function renderCatalogNodes(onComplete) {
         } else if (item.id === "sombrero-galaxy") {
           material = new THREE.MeshBasicMaterial({ map: createProceduralTexture('sombrero') });
         } else if (item.id === "messier-87") {
-          material = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+          material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.0, depthWrite: false });
         } else if (item.id === "ton-618") {
           item.size = Math.max(item.size || 65.0, 65.0);
           geometry = new THREE.SphereGeometry(item.size, 64, 64);
@@ -857,7 +1014,7 @@ function renderCatalogNodes(onComplete) {
             depthWrite: true,
             depthTest: true
           });
-        } else if (item.id === "earendel") {
+        } else if (item.id === "earendel" || item.id === "smacs-0723") {
           material = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.0, depthWrite: false });
         } else if (item.id === "earth") {
           material = new THREE.MeshBasicMaterial({ map: createProceduralTexture('earth') });
@@ -1170,7 +1327,7 @@ function renderCatalogNodes(onComplete) {
         }
 
         if (item.id === "sun") {
-          const glow = ((s) => { window._novaSunGlowSprite = s; return s; })(makeFractalNodeSprite('rgba(255, 248, 232, 0.80)', item.size * 4.6));
+          const glow = ((s) => { window._novaSunGlowSprite = s; return s; })(makeFractalNodeSprite('rgba(255, 248, 232, 0.52)', item.size * 3.0));
           mesh.add(glow);
         } else if (item.id === "oumuamua") {
           // Faint ice-blue sublimating volatile / nitrogen outgassing mist (Screenshot 6.17.13 PM)
@@ -1230,245 +1387,264 @@ function renderCatalogNodes(onComplete) {
           ePts.raycast = () => {};
           mesh.add(ePts);
         } else if (item.id === "eagle-nebula") {
-          const nebulaAura = makeFractalNodeSprite('rgba(16, 185, 129, 0.55)', item.size * 6.2);
+          // Volumetric JWST/Hubble Pillars of Creation: ionized teal-emerald shell + warm amber dust pillars + newborn stars
+          const nebulaAura = makeFractalNodeSprite('rgba(16, 185, 129, 0.28)', item.size * 6.4);
+          nebulaAura.raycast = () => {};
           mesh.add(nebulaAura);
+
+          const eagleShell = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.6, 36, 28),
+            createVolumetricCloudMaterial({ core: 0xa7f3d0, mid: 0x0d9488, edge: 0x1e3a8a, density: 0.44, scale: 3.1, seed: 2.4 })
+          );
+          eagleShell.scale.set(1.25, 1.05, 0.92);
+          eagleShell.raycast = () => {};
+          mesh.add(eagleShell);
+
+          // Three sculpted molecular-dust Pillars of Creation with ionized golden-rust rims
+          const pillars = [
+            { x: -0.58, y: -0.15, z:  0.10, h: 2.35, r: 0.34, rz:  0.16 },
+            { x:  0.04, y: -0.32, z: -0.06, h: 1.85, r: 0.28, rz:  0.10 },
+            { x:  0.56, y: -0.52, z:  0.12, h: 1.35, r: 0.24, rz:  0.05 }
+          ];
+          pillars.forEach((p, idx) => {
+            const pMesh = new THREE.Mesh(
+              new THREE.CylinderGeometry(item.size * p.r * 0.48, item.size * p.r, item.size * p.h, 20, 8, false),
+              createVolumetricCloudMaterial({ core: 0xfde68a, mid: 0xb45309, edge: 0x451a03, density: 0.72, scale: 4.5, seed: 5.5 + idx })
+            );
+            pMesh.position.set(p.x * item.size, p.y * item.size, p.z * item.size);
+            pMesh.rotation.z = p.rz;
+            pMesh.raycast = () => {};
+            mesh.add(pMesh);
+          });
+
+          // Crisp embedded protostars at the pillar tips
+          [
+            { pos: [-0.42, 0.98, 0.14], s: 0.95, col: 0xbae6fd },
+            { pos: [ 0.12, 0.56,-0.04], s: 0.80, col: 0xfef08a },
+            { pos: [ 0.62, 0.14, 0.15], s: 0.72, col: 0xe0f2fe }
+          ].forEach((st) => {
+            const sp = createJWSTStarSprite(st.col, item.size * st.s, 0.92);
+            sp.position.set(st.pos[0] * item.size, st.pos[1] * item.size, st.pos[2] * item.size);
+            mesh.add(sp);
+          });
         } else if (item.id === "sombrero-galaxy") {
-          const dustRingGeo = new THREE.RingGeometry(item.size * 1.35, item.size * 1.75, 48);
-          const dustRingMat = new THREE.MeshBasicMaterial({
-            color: 0x1e293b,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.92
-          });
-          const dustRing = new THREE.Mesh(dustRingGeo, dustRingMat);
-          dustRing.rotation.x = Math.PI / 2.2;
-          dustRing.raycast = () => {};
-          mesh.add(dustRing);
+          // Smooth shader-feathered Sombrero Galaxy (M104): luminous elliptical bulge + silhouetted dark dust lane + warm starlight disk
+          const bulgeHalo = makeFractalNodeSprite('rgba(255, 244, 214, 0.42)', item.size * 4.8);
+          bulgeHalo.raycast = () => {};
+          mesh.add(bulgeHalo);
 
-          const haloRingGeo = new THREE.RingGeometry(item.size * 1.76, item.size * 2.3, 48);
-          const haloRingMat = new THREE.MeshBasicMaterial({
-            color: 0xfef08a,
-            side: THREE.DoubleSide,
+          const sombDiskGeo = new THREE.PlaneGeometry(item.size * 5.8, item.size * 5.8);
+          const sombDiskMat = new THREE.ShaderMaterial({
             transparent: true,
-            opacity: 0.32,
-            blending: THREE.AdditiveBlending
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            vertexShader: `
+              #include <common>
+              #include <logdepthbuf_pars_vertex>
+              varying vec2 vUv;
+              void main() {
+                vUv = uv * 2.0 - 1.0;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                #include <logdepthbuf_vertex>
+              }
+            `,
+            fragmentShader: `
+              #include <common>
+              #include <logdepthbuf_pars_fragment>
+              varying vec2 vUv;
+              void main() {
+                #include <logdepthbuf_fragment>
+                float r = length(vUv);
+                if (r > 1.0) discard;
+                float ang = atan(vUv.y, vUv.x);
+                float spiral = 0.5 + 0.5 * sin(r * 28.0 + ang * 2.0) * cos(r * 14.0 - ang * 3.0);
+
+                // Inner warm starlight glow + prominent silhouetted dark dust lane (0.50..0.74) + soft outer rim
+                float innerDisk = smoothstep(0.18, 0.36, r) * (1.0 - smoothstep(0.50, 0.72, r));
+                float dustBand  = smoothstep(0.46, 0.58, r) * (1.0 - smoothstep(0.68, 0.84, r));
+                float outerRim  = smoothstep(0.64, 0.78, r) * pow(max(0.0, 1.0 - r), 1.6);
+
+                vec3 starCol = vec3(1.0, 0.90, 0.70) * (0.85 + 0.25 * spiral);
+                vec3 dustCol = vec3(0.07, 0.05, 0.04);
+                vec3 col = mix(starCol, dustCol, dustBand * 0.92);
+                float alpha = clamp(innerDisk * 0.65 + dustBand * 0.94 + outerRim * 0.75, 0.0, 0.96);
+                gl_FragColor = vec4(col, alpha);
+              }
+            `
           });
-          const haloRing = new THREE.Mesh(haloRingGeo, haloRingMat);
-          haloRing.rotation.x = Math.PI / 2.2;
-          haloRing.raycast = () => {};
-          mesh.add(haloRing);
+          const sombDisk = new THREE.Mesh(sombDiskGeo, sombDiskMat);
+          sombDisk.rotation.x = Math.PI / 2.22;
+          sombDisk.raycast = () => {};
+          mesh.add(sombDisk);
         } else if (item.id === "messier-87") {
-          const m87Halo = makeFractalNodeSprite('rgba(250, 204, 21, 0.55)', item.size * 5.2);
-          mesh.add(m87Halo);
-
-          const jetLength = item.size * 5.0;
-          const m87JetGeo = new THREE.ConeGeometry(item.size * 0.22, jetLength, 16, 1, true);
-          const m87JetMat = new THREE.MeshBasicMaterial({
-            color: 0x38bdf8,
+          // 1. Giant Elliptical Galaxy (E0/E1) triaxial volumetric stellar halo
+          const m87GalaxyMat = new THREE.ShaderMaterial({
+            uniforms: {
+              uSize:    { value: item.size },
+              uColCore: { value: new THREE.Color(0xfff8e7) },
+              uColMid:  { value: new THREE.Color(0xf6c478) },
+              uColOuter:{ value: new THREE.Color(0x8c5624) }
+            },
             transparent: true,
-            opacity: 0.85,
-            side: THREE.DoubleSide,
+            depthWrite: false,
+            side: THREE.FrontSide,
+            blending: THREE.AdditiveBlending,
+            vertexShader: `
+              #include <common>
+              #include <logdepthbuf_pars_vertex>
+              varying vec3 vWorldNormal;
+              varying vec3 vViewDir;
+              varying float vCamDist;
+              void main() {
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vec3 centerW = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+                vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                vViewDir = normalize(cameraPosition - wp.xyz);
+                vCamDist = length(cameraPosition - centerW);
+                gl_Position = projectionMatrix * viewMatrix * wp;
+                #include <logdepthbuf_vertex>
+              }
+            `,
+            fragmentShader: `
+              #include <common>
+              #include <logdepthbuf_pars_fragment>
+              uniform float uSize;
+              uniform vec3 uColCore;
+              uniform vec3 uColMid;
+              uniform vec3 uColOuter;
+              varying vec3 vWorldNormal;
+              varying vec3 vViewDir;
+              varying float vCamDist;
+              void main() {
+                #include <logdepthbuf_fragment>
+                float ndotv = clamp(dot(normalize(vWorldNormal), normalize(vViewDir)), 0.0, 1.0);
+                float outerEnv = pow(ndotv, 2.35);
+                float midBulge = pow(ndotv, 5.2);
+                float nucleus  = pow(ndotv, 14.0);
+
+                // Softly part the central starlight as the camera zooms into M87*
+                float corePart = smoothstep(uSize * 1.4, uSize * 4.2, vCamDist);
+                float haloDim  = mix(0.28, 1.0, corePart);
+
+                vec3 col = mix(uColOuter, uColMid, smoothstep(0.05, 0.55, ndotv));
+                col = mix(col, uColCore, smoothstep(0.45, 0.92, ndotv));
+
+                float intensity = (outerEnv * 0.34 + midBulge * 0.52 + nucleus * 0.85 * corePart) * haloDim;
+                gl_FragColor = vec4(col * intensity, clamp(intensity, 0.0, 0.92));
+              }
+            `
+          });
+          const m87GalaxyMesh = new THREE.Mesh(new THREE.SphereGeometry(item.size * 5.2, 48, 36), m87GalaxyMat);
+          m87GalaxyMesh.scale.set(1.24, 0.92, 1.06);
+          m87GalaxyMesh.rotation.set(0.18, 0.25, -0.22);
+          m87GalaxyMesh.renderOrder = 3;
+          m87GalaxyMesh.raycast = () => {};
+          mesh.add(m87GalaxyMesh);
+
+          // 2. Iconic M87 Globular Cluster Swarm (~480 ancient golden-ivory clusters)
+          const gcCount = 480;
+          const gcPos = new Float32Array(gcCount * 3);
+          const gcCol = new Float32Array(gcCount * 3);
+          const gcPal = [
+            new THREE.Color(0xfff6e0),
+            new THREE.Color(0xfde68a),
+            new THREE.Color(0xfcd5a4),
+            new THREE.Color(0xe2e8f0)
+          ];
+          for (let k = 0; k < gcCount; k++) {
+            const u = Math.random();
+            const r = item.size * (0.65 + Math.pow(u, 1.65) * 4.85);
+            const th = Math.random() * Math.PI * 2;
+            const ph = Math.acos(2 * Math.random() - 1);
+            gcPos[k * 3]     = r * Math.sin(ph) * Math.cos(th) * 1.24;
+            gcPos[k * 3 + 1] = r * Math.cos(ph) * 0.92;
+            gcPos[k * 3 + 2] = r * Math.sin(ph) * Math.sin(th) * 1.06;
+            const c = gcPal[k % gcPal.length];
+            const b = 0.45 + Math.random() * 0.55;
+            gcCol[k * 3] = c.r * b; gcCol[k * 3 + 1] = c.g * b; gcCol[k * 3 + 2] = c.b * b;
+          }
+          const gcGeo = new THREE.BufferGeometry();
+          gcGeo.setAttribute('position', new THREE.BufferAttribute(gcPos, 3));
+          gcGeo.setAttribute('color', new THREE.BufferAttribute(gcCol, 3));
+          const gcPts = new THREE.Points(gcGeo, new THREE.PointsMaterial({
+            vertexColors: true,
+            size: item.size * 0.13,
+            map: createRoundParticleTexture(),
+            transparent: true,
+            opacity: 0.78,
             blending: THREE.AdditiveBlending,
             depthWrite: false
+          }));
+          gcPts.raycast = () => {};
+          mesh.add(gcPts);
+
+          // 3. Compact nested M87* Supermassive Black Hole + 5,000-ly relativistic synchrotron jet
+          const m87CoreGroup = new THREE.Group();
+          m87CoreGroup.rotation.set(0.26, 0.0, -0.52);
+          mesh.add(m87CoreGroup);
+
+          const m87BhR = item.size * 0.24;
+          const m87BhMat = createRelativisticBlackHoleMaterial({
+            horizonR: m87BhR,
+            outerMult: 5.2,
+            diskInner: 2.95,
+            diskOuter: 11.8,
+            colHot: 0xfff5d6,
+            colMid: 0xf59e0b,
+            colCool: 0x7c2d12,
+            photonTint: 0xfde68a,
+            dopplerStr: 0.72,
+            brightness: 1.48,
+            spinSpeed: 0.42
+          });
+          const m87BhMesh = new THREE.Mesh(new THREE.SphereGeometry(m87BhR * 5.2, 48, 36), m87BhMat);
+          m87BhMesh.renderOrder = 4;
+          m87BhMesh.raycast = () => {};
+          m87CoreGroup.add(m87BhMesh);
+
+          const jetLength = item.size * 8.6;
+          const m87JetGeo = new THREE.ConeGeometry(item.size * 0.34, jetLength, 24, 1, true);
+          const m87JetMat = createRelativisticJetMaterial({
+            coreCol: 0xf0f9ff,
+            sheathCol: 0x38bdf8,
+            opacity: 0.94
           });
           const m87Jet = new THREE.Mesh(m87JetGeo, m87JetMat);
-          m87Jet.position.set(jetLength * 0.38, jetLength * 0.38, 0);
-          m87Jet.rotation.z = -Math.PI / 4;
+          m87Jet.position.set(0, m87BhR * 1.15 + jetLength * 0.5, 0);
+          m87Jet.rotation.x = Math.PI;
+          m87Jet.renderOrder = 5;
           m87Jet.raycast = () => {};
-          mesh.add(m87Jet);
+          m87CoreGroup.add(m87Jet);
         } else if (item.id === "ton-618") {
           const R = item.size; // 65.0 (Event horizon diameter = 130.0 units, larger than the entire Solar System)
-          mesh.renderOrder = 1;
+          material.transparent = true;
+          material.opacity = 0.0;
+          material.depthWrite = false;
           engine.ton618PlasmaFlares = [];
+          engine.ton618AccretionDisk = null;
 
-          // Diagonal relativistic tilt group (matches Screenshot 5.40.09 PM & 5.41.38 PM)
           const ton618TiltGroup = new THREE.Group();
-          ton618TiltGroup.rotation.z = 0.34;
+          ton618TiltGroup.rotation.set(0.22, 0.0, 0.34);
           mesh.add(ton618TiltGroup);
 
-          // 1. Gravitationally Lensed Einstein Arches + Razor-Sharp Photon Ring + 360° Swirling Crimson-Amber Vortex Ring
-          //    Combines Screenshot 5.39.28 PM (360° fiery golden-orange-crimson turbulent ring around event horizon)
-          //    with Screenshot 5.40.09 PM & 5.41.38 PM (incandescent white-gold upper/lower lensed Einstein arches)
-          const lensedCanvas = document.createElement("canvas");
-          lensedCanvas.width = 512;
-          lensedCanvas.height = 512;
-          const lCtx = lensedCanvas.getContext("2d");
-          const lImg = lCtx.createImageData(512, 512);
-          const lData = lImg.data;
-          const rHoriz = 1.0 / 3.35; // Event horizon radius on plane of width R * 6.7
-
-          for (let py = 0; py < 512; py++) {
-            const ny = (py / 511) * 2.0 - 1.0;
-            for (let px = 0; px < 512; px++) {
-              const nx = (px / 511) * 2.0 - 1.0;
-              const r2 = nx * nx + ny * ny;
-              if (r2 >= 1.0) continue;
-              const r = Math.sqrt(r2);
-              const idx = (py * 512 + px) * 4;
-
-              // Strictly transparent inside the black hole shadow so the 3D void stays pure #000000
-              if (r < rHoriz * 0.992) continue;
-
-              const absSin = Math.abs(ny) / Math.max(0.0001, r);
-              const isUpper = ny < 0;
-              const theta = Math.atan2(ny, nx);
-
-              // Relativistic Doppler beaming: approaching left side (nx < 0) is hotter & brighter; receding right side is dimmer & redder
-              const approach = Math.max(0.0, Math.min(1.0, 0.5 - 0.5 * (nx / Math.max(0.0001, r))));
-              const dopplerBoost = 0.24 + 1.18 * Math.pow(approach, 1.55);
-
-              // 1. Hair-thin relativistic Photon Ring (n=1 caustic) right at the shadow edge
-              const photonDist = (r - rHoriz * 1.006) / (rHoriz * 0.009);
-              const photonRing = Math.exp(-photonDist * photonDist) * (0.55 + 0.65 * approach);
-
-              // 2. Dark ISCO Plunge Gap: accretion plasma starts outside 1.14 * rHoriz so the black hole reads as a true void
-              let vortexRing = 0.0;
-              let vortexHeat = 0.0;
-              const uVortex = (r - rHoriz * 1.14) / (rHoriz * 0.72);
-              if (uVortex >= 0.0 && uVortex <= 1.0) {
-                const swirlAng = theta + 10.5 * Math.pow(1.0 - uVortex, 1.3);
-                const f1 = Math.sin(swirlAng * 5.0 + uVortex * 36.0) * 0.5 + 0.5;
-                const f2 = Math.cos(swirlAng * 12.0 - uVortex * 64.0) * 0.5 + 0.5;
-                const f3 = Math.sin(uVortex * 52.0 + Math.sin(theta * 4.0) * 2.0) * 0.5 + 0.5;
-                const filament = Math.pow(f1 * 0.46 + f2 * 0.30 + f3 * 0.24, 1.1);
-                const innerRamp = Math.min(1.0, uVortex * 5.5);
-                const radialEnv = innerRamp * Math.pow(1.0 - uVortex, 1.45);
-                vortexRing = radialEnv * (0.28 + 0.85 * filament) * dopplerBoost * 0.72;
-                vortexHeat = Math.max(0.0, Math.min(1.0, (1.0 - uVortex * 0.75) * (0.45 + 0.55 * approach)));
-              }
-
-              // 3. Gravitationally lensed upper & lower Einstein arches (also separated by the dark plunge gap)
-              const archReach = isUpper
-                ? rHoriz * (1.26 + 1.18 * Math.pow(absSin, 0.72))
-                : rHoriz * (1.20 + 0.88 * Math.pow(absSin, 0.82));
-
-              let archIntensity = 0.0;
-              let uArch = 0.0;
-              if (r >= rHoriz * 1.12 && r <= archReach) {
-                uArch = (r - rHoriz * 1.12) / Math.max(0.001, archReach - rHoriz * 1.12);
-                const radialEnv = Math.pow(Math.max(0, 1.0 - uArch), 1.55) * Math.pow(Math.min(1.0, uArch * 6.0), 0.75);
-                const polarEnv = Math.pow(absSin, 0.45);
-                const s1 = Math.sin(uArch * 68.0 + Math.cos(theta * 3.0) * 1.5) * 0.5 + 0.5;
-                const s2 = Math.sin(uArch * 150.0 + Math.sin(theta * 6.0) * 1.8) * 0.5 + 0.5;
-                const archStreak = s1 * 0.60 + s2 * 0.40;
-                archIntensity = radialEnv * polarEnv * (0.35 + 0.75 * archStreak) * dopplerBoost * 0.88;
-              }
-
-              const archHeat = Math.max(0, 1.0 - uArch * 0.85) * (0.45 + 0.55 * approach);
-              const red = photonRing * 255
-                + archIntensity * (255 * archHeat + 215 * (1 - archHeat))
-                + vortexRing * (250 * vortexHeat + 185 * (1 - vortexHeat));
-              const green = photonRing * 246
-                + archIntensity * (238 * Math.pow(archHeat, 1.1) + 92 * (1 - archHeat))
-                + vortexRing * (212 * Math.pow(vortexHeat, 1.25) + 46 * (1 - vortexHeat));
-              const blue = photonRing * 235
-                + archIntensity * (255 * Math.pow(archHeat, 1.6) + 22 * (1 - archHeat))
-                + vortexRing * (225 * Math.pow(vortexHeat, 1.9) + 12 * (1 - vortexHeat));
-              const alpha = Math.min(1.0, photonRing * 0.98 + archIntensity * 0.92 + vortexRing * 0.82) * 255;
-
-              lData[idx]     = Math.min(255, red | 0);
-              lData[idx + 1] = Math.min(255, green | 0);
-              lData[idx + 2] = Math.min(255, blue | 0);
-              lData[idx + 3] = Math.min(255, alpha | 0);
-            }
-          }
-          lCtx.putImageData(lImg, 0, 0);
-          const lensedTex = new THREE.CanvasTexture(lensedCanvas);
-          lensedTex.colorSpace = THREE.SRGBColorSpace;
-          lensedTex.needsUpdate = true;
-
-          const lensedGeo = new THREE.PlaneGeometry(R * 6.7, R * 6.7);
-          const lensedMat = new THREE.MeshBasicMaterial({
-            map: lensedTex,
-            transparent: true,
-            opacity: 0.99,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true,
-            side: THREE.DoubleSide
+          const tonBhMat = createRelativisticBlackHoleMaterial({
+            horizonR: R,
+            outerMult: 5.5,
+            diskInner: 2.90,
+            diskOuter: 12.8,
+            colHot: 0xe8f4ff,
+            colMid: 0xfb923c,
+            colCool: 0x7c1d12,
+            photonTint: 0xfff5e0,
+            dopplerStr: 0.78,
+            brightness: 1.46,
+            spinSpeed: 0.46
           });
-          const lensedMesh = new THREE.Mesh(lensedGeo, lensedMat);
-          lensedMesh.position.z = -R * 0.03;
-          lensedMesh.renderOrder = 2;
-          lensedMesh.raycast = () => {};
-          ton618TiltGroup.add(lensedMesh);
-
-          // 2. Hyperluminous 140-Trillion-Sun Relativistic Quasar Accretion Disk (5.40.09 PM & 5.41.38 PM)
-          const diskCanvas = document.createElement("canvas");
-          diskCanvas.width = 512;
-          diskCanvas.height = 512;
-          const dCtx = diskCanvas.getContext("2d");
-          const dImg = dCtx.createImageData(512, 512);
-          const dData = dImg.data;
-          const rDiskInner = 0.245; // Real dark ISCO plunge gap around the event horizon shadow
-          const rDiskOuter = 0.985;
-
-          for (let py = 0; py < 512; py++) {
-            const ny = (py / 511) * 2.0 - 1.0;
-            for (let px = 0; px < 512; px++) {
-              const nx = (px / 511) * 2.0 - 1.0;
-              const r2 = nx * nx + ny * ny;
-              if (r2 >= 1.0) continue;
-              const r = Math.sqrt(r2);
-              if (r < rDiskInner * 0.95) continue;
-
-              const u = Math.max(0, (r - rDiskInner) / (rDiskOuter - rDiskInner));
-              if (u >= 1.0) continue;
-
-              const theta = Math.atan2(ny, nx);
-              const spiralPhase = theta + 13.0 * Math.pow(1.0 - u, 1.35);
-              const sx = Math.cos(spiralPhase);
-              const sy = Math.sin(spiralPhase);
-
-              const turb1 = Math.sin(sx * 4.0 + u * 30.0) * Math.cos(sy * 4.0 - u * 24.0);
-              const turb2 = Math.sin(theta * 4.0 + u * 56.0) * 0.5 + Math.cos(theta * 8.0 - u * 92.0) * 0.5;
-
-              const band1 = Math.sin(u * 92.0 + turb1 * 2.5) * 0.5 + 0.5;
-              const band2 = Math.sin(u * 210.0 + turb2 * 2.9) * 0.5 + 0.5;
-              const band3 = Math.pow(Math.sin(u * 44.0 + turb1 * 1.6) * 0.5 + 0.5, 1.35);
-              const grooveMask = 0.34 + 0.66 * Math.pow(band1 * 0.50 + band2 * 0.30 + band3 * 0.20, 0.82);
-
-              const innerFade = Math.min(1.0, Math.max(0.0, (r - rDiskInner * 0.95) / (rDiskInner * 0.075)));
-              const outerFade = Math.pow(1.0 - u, 1.48);
-              // Strong relativistic Doppler beaming (approaching left side blazing hot, receding right side dimmed)
-              const dopplerBoost = Math.max(0.28, 1.0 - 0.46 * (nx / r));
-
-              // Multi-temperature quasar disk: blazing white-blue inner plasma -> dusty rust-orange outer torus
-              let cR, cG, cB;
-              if (u < 0.24) {
-                const t = u / 0.24;
-                cR = 215 + t * 40;
-                cG = 238 - t * 26;
-                cB = 255 - t * 65;
-              } else if (u < 0.58) {
-                const t = (u - 0.24) / 0.34;
-                cR = 245 - t * 35;
-                cG = 190 - t * 98;
-                cB = 170 - t * 135;
-              } else {
-                const t = (u - 0.58) / 0.42;
-                cR = 210 - t * 115;
-                cG = 92 - t * 68;
-                cB = 35 - t * 28;
-              }
-
-              const lum = grooveMask * dopplerBoost * (0.82 + 0.42 * band1);
-              const finalR = Math.min(255, cR * lum);
-              const finalG = Math.min(255, cG * lum);
-              const finalB = Math.min(255, cB * lum);
-              const finalA = Math.min(255, innerFade * outerFade * (0.48 + 0.52 * grooveMask) * 252);
-
-              const idx = (py * 512 + px) * 4;
-              dData[idx]     = finalR | 0;
-              dData[idx + 1] = finalG | 0;
-              dData[idx + 2] = finalB | 0;
-              dData[idx + 3] = finalA | 0;
-            }
-          }
-          dCtx.putImageData(dImg, 0, 0);
-          const ton618DiskTex = new THREE.CanvasTexture(diskCanvas);
-          ton618DiskTex.colorSpace = THREE.SRGBColorSpace;
-          ton618DiskTex.needsUpdate = true;
+          const tonBhMesh = new THREE.Mesh(new THREE.SphereGeometry(R * 5.5, 64, 48), tonBhMat);
+          tonBhMesh.name = "ton618-relativistic-blackhole";
+          tonBhMesh.renderOrder = 4;
+          tonBhMesh.raycast = () => {};
+          ton618TiltGroup.add(tonBhMesh);
 
           // Animated 3D Gravitational Swirl: orbiting stars & infalling tidal debris accelerated by TON 618's gravity well
           const tonSwarmCount = 420;
@@ -1505,185 +1681,27 @@ function renderCatalogNodes(onComplete) {
           ton618TiltGroup.add(tonSwarmPts);
           window._ton618Swarm = tonSwarmPts;
 
-          const ton618DiskPitchGroup = new THREE.Group();
-          ton618DiskPitchGroup.rotation.x = -Math.PI * 0.435;
-          ton618TiltGroup.add(ton618DiskPitchGroup);
+          // 3. Collimated Bipolar Relativistic Quasar Jets emerging cleanly from TON 618's rotational poles
+          const tonJetLen = R * 9.5;
+          const tonJetGeo = new THREE.ConeGeometry(R * 0.46, tonJetLen, 28, 1, true);
+          const tonJetNorth = new THREE.Mesh(
+            tonJetGeo,
+            createRelativisticJetMaterial({ coreCol: 0xf8fafc, sheathCol: 0x6366f1, opacity: 0.88 })
+          );
+          tonJetNorth.position.set(0, R * 1.18 + tonJetLen * 0.5, 0);
+          tonJetNorth.rotation.x = Math.PI;
+          tonJetNorth.renderOrder = 5;
+          tonJetNorth.raycast = () => {};
+          ton618TiltGroup.add(tonJetNorth);
 
-          const diskGeo = new THREE.PlaneGeometry(R * 10.8, R * 10.8);
-          const diskMat = new THREE.MeshBasicMaterial({
-            map: ton618DiskTex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.99,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true
-          });
-          engine.ton618AccretionDisk = new THREE.Mesh(diskGeo, diskMat);
-          engine.ton618AccretionDisk.renderOrder = 3;
-          engine.ton618AccretionDisk.raycast = () => {};
-          ton618DiskPitchGroup.add(engine.ton618AccretionDisk);
-
-          // Secondary volumetric disk thickness layer for towering hyperluminous quasar depth
-          const thickDiskMat = new THREE.MeshBasicMaterial({
-            map: ton618DiskTex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.46,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true
-          });
-          const thickDiskMesh = new THREE.Mesh(diskGeo, thickDiskMat);
-          thickDiskMesh.rotation.x = 0.06;
-          thickDiskMesh.rotation.y = -0.05;
-          thickDiskMesh.scale.setScalar(1.05);
-          thickDiskMesh.renderOrder = 3;
-          thickDiskMesh.raycast = () => {};
-          engine.ton618AccretionDisk.add(thickDiskMesh);
-
-          // 3. Blazing Relativistic Quasar / Blazar Plasma Jet & Segmented Counter-Jet (Screenshot 5.41.38 PM)
-          const jetBeamCanvas = document.createElement("canvas");
-          jetBeamCanvas.width = 512;
-          jetBeamCanvas.height = 128;
-          const jCtx = jetBeamCanvas.getContext("2d");
-          const jImg = jCtx.createImageData(512, 128);
-          const jData = jImg.data;
-          for (let py = 0; py < 128; py++) {
-            const ny = (py / 127) * 2.0 - 1.0; // Across jet width
-            for (let px = 0; px < 512; px++) {
-              const u = px / 511; // 0 (base at black hole core) to 1 (outer tip)
-              // Tightly collimated laser-white inner spine + glowing golden-amber plasma sheath
-              const coreWidth = 0.14 + u * 0.18;
-              const sheathWidth = 0.42 + u * 0.48;
-              const coreProfile = Math.exp(-Math.pow(ny / coreWidth, 2.0));
-              const sheathProfile = Math.exp(-Math.pow(ny / sheathWidth, 2.0));
-              const baseFade = Math.min(1.0, u * 16.0);
-              const tipFade = Math.pow(1.0 - u, 0.55);
-              const env = baseFade * tipFade;
-
-              // Focused violet-blue relativistic quasar jet (laser-white core + indigo-violet plasma sheath)
-              const rCol = Math.min(255, (coreProfile * 235 + sheathProfile * 125) * env);
-              const gCol = Math.min(255, (coreProfile * 242 + sheathProfile * 145) * env);
-              const bCol = Math.min(255, (coreProfile * 255 + sheathProfile * 255) * env);
-              const aCol = Math.min(255, Math.min(1.0, coreProfile * 0.95 + sheathProfile * 0.52) * env * 255);
-
-              const idx = (py * 512 + px) * 4;
-              jData[idx]     = rCol | 0;
-              jData[idx + 1] = gCol | 0;
-              jData[idx + 2] = bCol | 0;
-              jData[idx + 3] = aCol | 0;
-            }
-          }
-          jCtx.putImageData(jImg, 0, 0);
-          const jetBeamTex = new THREE.CanvasTexture(jetBeamCanvas);
-          jetBeamTex.colorSpace = THREE.SRGBColorSpace;
-          jetBeamTex.needsUpdate = true;
-
-          // Forward relativistic jet shooting from the central core toward upper-right (Screenshot 5.41.38 PM)
-          const jetGroup = new THREE.Group();
-          // Angle jet to match Screenshot 5.41.38 PM (~24 deg above horizontal to the right, tilted slightly forward)
-          jetGroup.rotation.z = -0.22;
-          jetGroup.rotation.y = -0.18;
-          jetGroup.position.set(0, 0, R * 1.02);
-          ton618TiltGroup.add(jetGroup);
-
-          const jetLen = R * 9.5;
-          const jetWid = R * 0.92;
-          const jetPlaneGeo = new THREE.PlaneGeometry(jetLen, jetWid);
-          jetPlaneGeo.translate(jetLen * 0.5, 0, 0);
-          const jetPlaneMat = new THREE.MeshBasicMaterial({
-            map: jetBeamTex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.98,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true
-          });
-          const jetPlane1 = new THREE.Mesh(jetPlaneGeo, jetPlaneMat);
-          jetPlane1.renderOrder = 5;
-          jetPlane1.raycast = () => {};
-          jetGroup.add(jetPlane1);
-
-          const jetPlane2 = new THREE.Mesh(jetPlaneGeo, jetPlaneMat);
-          jetPlane2.rotation.x = Math.PI * 0.5;
-          jetPlane2.renderOrder = 5;
-          jetPlane2.raycast = () => {};
-          jetGroup.add(jetPlane2);
-
-          // Blazing white-gold jet launch base core right at the polar magnetosphere (Screenshot 5.41.38 PM)
-          const flareCloudTex = createProceduralCloudTexture((ctx, s) => {
-            const cx = s / 2, cy = s / 2;
-            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, s * 0.48);
-            grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
-            grad.addColorStop(0.28, "rgba(255, 245, 200, 0.92)");
-            grad.addColorStop(0.62, "rgba(251, 146, 60, 0.42)");
-            grad.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, s * 0.48, 0, Math.PI * 2);
-            ctx.fill();
-          }, 128);
-
-          const jetBaseCore = new THREE.Sprite(new THREE.SpriteMaterial({
-            map: flareCloudTex,
-            color: 0xffffff,
-            transparent: true,
-            opacity: 0.98,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
-          }));
-          jetBaseCore.scale.set(R * 1.45, R * 1.15, 1);
-          jetBaseCore.renderOrder = 6;
-          jetBaseCore.raycast = () => {};
-          jetGroup.add(jetBaseCore);
-
-          // Segmented relativistic counter-jet knots on the lower-left (Screenshot 5.41.38 PM)
-          const counterKnotDistances = [-R * 1.65, -R * 2.55, -R * 3.45];
-          counterKnotDistances.forEach((d, kIdx) => {
-            const knotGeo = new THREE.PlaneGeometry(R * 0.78, R * 0.34);
-            const knotMat = new THREE.MeshBasicMaterial({
-              map: flareCloudTex,
-              color: 0xfef08a,
-              side: THREE.DoubleSide,
-              transparent: true,
-              opacity: 0.92 - kIdx * 0.12,
-              blending: THREE.AdditiveBlending,
-              depthWrite: false,
-              depthTest: true
-            });
-            const knotMesh = new THREE.Mesh(knotGeo, knotMat);
-            knotMesh.position.set(d, -R * 0.12, 0);
-            knotMesh.renderOrder = 5;
-            knotMesh.raycast = () => {};
-            jetGroup.add(knotMesh);
-          });
-
-          // 4. Orbiting Hot Plasma Flares on the Inner Quasar Disk
-          const flareCount = 8;
-          for (let f = 0; f < flareCount; f++) {
-            const fSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-              map: flareCloudTex,
-              color: (f % 2 === 0) ? 0xfef9c3 : 0xfb923c,
-              transparent: true,
-              opacity: 0.88,
-              blending: THREE.AdditiveBlending,
-              depthWrite: false
-            }));
-            const flareScale = R * (0.58 + (f % 3) * 0.22);
-            fSprite.scale.set(flareScale * 1.4, flareScale * 0.85, 1);
-            fSprite.renderOrder = 4;
-            fSprite.raycast = () => {};
-            ton618TiltGroup.add(fSprite);
-
-            engine.ton618PlasmaFlares.push({
-              mesh: fSprite,
-              radius: R * (1.24 + f * 0.32),
-              angle: (f / flareCount) * Math.PI * 2,
-              speed: 0.016 - f * 0.0014
-            });
-          }
+          const tonJetSouth = new THREE.Mesh(
+            tonJetGeo,
+            createRelativisticJetMaterial({ coreCol: 0xe0e7ff, sheathCol: 0x4f46e5, opacity: 0.62 })
+          );
+          tonJetSouth.position.set(0, -(R * 1.18 + tonJetLen * 0.5), 0);
+          tonJetSouth.renderOrder = 5;
+          tonJetSouth.raycast = () => {};
+          ton618TiltGroup.add(tonJetSouth);
 
           // 5. Dense Surrounding Background Starfield Outside the Event Horizon & Ring (Screenshot 5.39.28 PM)
           const starCount = 480;
@@ -1725,75 +1743,96 @@ function renderCatalogNodes(onComplete) {
           starPts.raycast = () => {};
           mesh.add(starPts);
         } else if (item.id === "earendel") {
-          // Delicate JWST Sunrise Arc: razor-thin lensed crimson-amber filament + subtle knots + crisp pinpoint star
-          const arcSpan = item.size * 5.8;
+          // JWST Sunrise Arc: continuous gravitationally lensed crimson-amber filament + mirrored star-cluster knots + blue-white B-type pinpoint star
+          const arcSpan = item.size * 6.4;
           const arcCurve = new THREE.QuadraticBezierCurve3(
-            new THREE.Vector3(-arcSpan * 0.45, -arcSpan * 0.85, -arcSpan * 0.08),
-            new THREE.Vector3(arcSpan * 0.06, 0, arcSpan * 0.08),
-            new THREE.Vector3(arcSpan * 0.42, arcSpan * 0.88, -arcSpan * 0.05)
+            new THREE.Vector3(-arcSpan * 0.44, -arcSpan * 0.88, -arcSpan * 0.08),
+            new THREE.Vector3(arcSpan * 0.07, 0.0, arcSpan * 0.10),
+            new THREE.Vector3(arcSpan * 0.42, arcSpan * 0.90, -arcSpan * 0.06)
           );
 
-          // Subtle continuous crimson lensing filament
-          const ribbonPts = arcCurve.getPoints(80);
-          const ribbonGeo = new THREE.BufferGeometry().setFromPoints(ribbonPts);
-          const ribbonMat = new THREE.LineBasicMaterial({
-            color: 0xe15242,
+          // Continuous glowing lensed galaxy filament (feathered at ends & edges, no beaded dots)
+          const tubeGeo = new THREE.TubeGeometry(arcCurve, 96, item.size * 0.075, 10, false);
+          const tubeMat = new THREE.ShaderMaterial({
+            uniforms: {
+              uColCore: { value: new THREE.Color(0xffb48a) },
+              uColEdge: { value: new THREE.Color(0xd93829) }
+            },
             transparent: true,
-            opacity: 0.55,
+            depthWrite: false,
             blending: THREE.AdditiveBlending,
-            depthWrite: false
+            vertexShader: `
+              #include <common>
+              #include <logdepthbuf_pars_vertex>
+              varying vec2 vUv;
+              varying vec3 vWorldNormal;
+              varying vec3 vViewDir;
+              void main() {
+                vUv = uv;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                vViewDir = normalize(cameraPosition - wp.xyz);
+                gl_Position = projectionMatrix * viewMatrix * wp;
+                #include <logdepthbuf_vertex>
+              }
+            `,
+            fragmentShader: `
+              #include <common>
+              #include <logdepthbuf_pars_fragment>
+              uniform vec3 uColCore;
+              uniform vec3 uColEdge;
+              varying vec2 vUv;
+              varying vec3 vWorldNormal;
+              varying vec3 vViewDir;
+              void main() {
+                #include <logdepthbuf_fragment>
+                float along = vUv.x;
+                // Taper smoothly to zero at both tips of the Sunrise Arc
+                float endFade = smoothstep(0.0, 0.22, along) * smoothstep(1.0, 0.78, along);
+                // Soft cylindrical core glow
+                float ndotv = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
+                float core = pow(ndotv, 1.5);
+                // Delicate redshifted star-forming clumps along the lensed galaxy
+                float clump = 0.72 + 0.36 * sin(along * 34.0 + 0.7) * cos(along * 17.0 - 0.4);
+                // Extra brightening right around Earendel's critical-curve caustic (along ~ 0.56)
+                float caustic = exp(-pow((along - 0.56) / 0.08, 2.0)) * 0.55;
+                vec3 col = mix(uColEdge, uColCore, clamp(core * 0.75 + caustic, 0.0, 1.0)) * (clump + caustic);
+                float alpha = endFade * core * (0.76 + caustic * 0.35);
+                gl_FragColor = vec4(col, alpha);
+              }
+            `
           });
-          const ribbonLine = new THREE.Line(ribbonGeo, ribbonMat);
-          ribbonLine.raycast = () => {};
-          mesh.add(ribbonLine);
+          const arcTube = new THREE.Mesh(tubeGeo, tubeMat);
+          arcTube.raycast = () => {};
+          mesh.add(arcTube);
 
-          // Fine-grained glowing lensed star-stream particles along the arc
-          const arcCount = 220;
-          const arcPos = new Float32Array(arcCount * 3);
-          const arcCol = new Float32Array(arcCount * 3);
-          const cRed = new THREE.Color(0xf4725a);
-          const cDim = new THREE.Color(0x6b141c);
-          const cTmp = new THREE.Color();
-          for (let k = 0; k < arcCount; k++) {
-            const t = k / (arcCount - 1);
-            const pt = arcCurve.getPoint(t);
-            const jitter = item.size * 0.08;
-            arcPos[k * 3]     = pt.x + (Math.random() - 0.5) * jitter;
-            arcPos[k * 3 + 1] = pt.y + (Math.random() - 0.5) * jitter;
-            arcPos[k * 3 + 2] = pt.z + (Math.random() - 0.5) * jitter;
-            const edgeFade = Math.pow(Math.sin(t * Math.PI), 0.7);
-            cTmp.lerpColors(cDim, cRed, edgeFade);
-            arcCol[k * 3] = cTmp.r; arcCol[k * 3 + 1] = cTmp.g; arcCol[k * 3 + 2] = cTmp.b;
-          }
-          const arcGeo = new THREE.BufferGeometry();
-          arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3));
-          arcGeo.setAttribute('color', new THREE.BufferAttribute(arcCol, 3));
-          const arcMat = new THREE.PointsMaterial({
-            size: item.size * 0.24,
-            map: createRoundParticleTexture(),
-            vertexColors: true,
-            transparent: true,
-            opacity: 0.78,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
-          });
-          const sunriseArc = new THREE.Points(arcGeo, arcMat);
-          sunriseArc.raycast = () => {};
-          mesh.add(sunriseArc);
+          // Soft outer lensed dust sheath wrapping the Sunrise Arc
+          const sheathGeo = new THREE.TubeGeometry(arcCurve, 72, item.size * 0.22, 8, false);
+          const sheathMat = tubeMat.clone();
+          sheathMat.uniforms = {
+            uColCore: { value: new THREE.Color(0xc2362b) },
+            uColEdge: { value: new THREE.Color(0x5c1118) }
+          };
+          const arcSheath = new THREE.Mesh(sheathGeo, sheathMat);
+          arcSheath.raycast = () => {};
+          mesh.add(arcSheath);
 
-          // Tiny, subtle redshifted star-cluster knots along the arc
-          [0.24, 0.42, 0.72, 0.84].forEach((t) => {
-            const knot = makeFractalNodeSprite('rgba(240, 125, 105, 0.55)', item.size * 0.55);
+          // Symmetric paired gravitational mirror-image star clusters flanking Earendel
+          [0.34, 0.44, 0.68, 0.78].forEach((t, k) => {
+            const knot = makeFractalNodeSprite(
+              k === 1 || k === 2 ? 'rgba(253, 186, 116, 0.68)' : 'rgba(225, 82, 66, 0.52)',
+              item.size * (k === 1 || k === 2 ? 0.42 : 0.34)
+            );
             knot.position.copy(arcCurve.getPoint(t));
             knot.raycast = () => {};
             mesh.add(knot);
           });
 
-          // Earendel itself: single crisp, small pinpoint star on the arc
-          const earendelPin = makeFractalNodeSprite('rgba(255, 240, 224, 0.98)', item.size * 0.95);
-          earendelPin.position.copy(arcCurve.getPoint(0.56));
-          earendelPin.raycast = () => {};
-          mesh.add(earendelPin);
+          // Earendel itself: blazing blue-white B-type supergiant pinpoint with crisp JWST 6-point diffraction spikes
+          const earendelPos = arcCurve.getPoint(0.56);
+          const earendelStar = createJWSTStarSprite(0xe0f2fe, item.size * 1.35, 0.98);
+          earendelStar.position.copy(earendelPos);
+          mesh.add(earendelStar);
         } else if (item.id === "alpha-centauri") {
           engine.alphaCentauriGroup = new THREE.Group();
           engine.alphaCentauriGroup.position.set(item.position[0], item.position[1], item.position[2]);
@@ -2114,21 +2153,63 @@ function renderCatalogNodes(onComplete) {
           glow.raycast = () => {};
           mesh.add(glow);
         } else if (item.id === "orion-nebula") {
-          const nebulaAura = makeFractalNodeSprite('rgba(236, 72, 153, 0.45)', item.size * 5.5);
+          // Layered volumetric H-alpha magenta & O-III blue-cyan ionization shells + Trapezium OB star quartet
+          const nebulaAura = makeFractalNodeSprite('rgba(236, 72, 153, 0.26)', item.size * 5.6);
+          nebulaAura.raycast = () => {};
           mesh.add(nebulaAura);
+
+          const orionInner = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.1, 36, 28),
+            createVolumetricCloudMaterial({ core: 0xfff1f2, mid: 0xe879f9, edge: 0x38bdf8, density: 0.56, scale: 2.9, seed: 4.2 })
+          );
+          orionInner.scale.set(1.22, 0.94, 1.08);
+          orionInner.raycast = () => {};
+          mesh.add(orionInner);
+
+          const orionOuter = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 3.2, 32, 24),
+            createVolumetricCloudMaterial({ core: 0xf472b6, mid: 0x7e22ce, edge: 0x1e1b4b, density: 0.30, scale: 2.1, seed: 8.6 })
+          );
+          orionOuter.raycast = () => {};
+          mesh.add(orionOuter);
+
+          [
+            [-0.22,  0.18,  0.10],
+            [ 0.20,  0.12, -0.14],
+            [-0.10, -0.22,  0.16],
+            [ 0.16, -0.14,  0.08]
+          ].forEach((p) => {
+            const trapStar = createJWSTStarSprite(0xe0f2fe, item.size * 0.72, 0.94);
+            trapStar.position.set(p[0] * item.size, p[1] * item.size, p[2] * item.size);
+            mesh.add(trapStar);
+          });
         } else if (item.id === "crab-nebula") {
-          const pulsarAura = makeFractalNodeSprite('rgba(168, 85, 247, 0.55)', item.size * 5.2);
+          // Volumetric synchrotron wind nebula + tangled supernova remnant filaments + animated relativistic pulsar beams
+          const pulsarAura = makeFractalNodeSprite('rgba(168, 85, 247, 0.28)', item.size * 5.2);
+          pulsarAura.raycast = () => {};
           mesh.add(pulsarAura);
 
+          const crabCore = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.25, 36, 28),
+            createVolumetricCloudMaterial({ core: 0xe0f2fe, mid: 0x38bdf8, edge: 0x4338ca, density: 0.50, scale: 3.4, seed: 9.7 })
+          );
+          crabCore.scale.set(1.18, 0.92, 1.05);
+          crabCore.raycast = () => {};
+          mesh.add(crabCore);
+
+          const crabFilaments = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.95, 36, 28),
+            createVolumetricCloudMaterial({ core: 0xfdba74, mid: 0xe11d48, edge: 0x581c87, density: 0.42, scale: 5.2, seed: 14.3 })
+          );
+          crabFilaments.raycast = () => {};
+          mesh.add(crabFilaments);
+
           engine.crabPulsarBeams = new THREE.Group();
-          const beamGeo = new THREE.ConeGeometry(0.5, item.size * 5.0, 16, 1, true);
-          const beamMat = new THREE.MeshBasicMaterial({
-            color: 0x38bdf8,
-            transparent: true,
-            opacity: 0.85,
-            side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
+          const beamGeo = new THREE.ConeGeometry(0.55, item.size * 5.4, 20, 1, true);
+          const beamMat = createRelativisticJetMaterial({
+            coreCol: 0xf0f9ff,
+            sheathCol: 0x38bdf8,
+            opacity: 0.88
           });
 
           const topBeam = new THREE.Mesh(beamGeo, beamMat);
@@ -2148,42 +2229,68 @@ function renderCatalogNodes(onComplete) {
         }
 
         if (item.id === "lmc") {
-          const lmcAura = makeFractalNodeSprite('rgba(56, 189, 248, 0.45)', item.size * 5.0);
+          // Large Magellanic Cloud: asymmetric volumetric stellar bar + Tarantula Nebula H-II knot
+          const lmcAura = makeFractalNodeSprite('rgba(56, 189, 248, 0.22)', item.size * 5.2);
+          lmcAura.raycast = () => {};
           mesh.add(lmcAura);
-        } else if (item.id === "smc") {
-          const smcAura = makeFractalNodeSprite('rgba(129, 140, 248, 0.4)', item.size * 4.5);
-          mesh.add(smcAura);
-        } else if (item.id === "centaurus-a") {
-          engine.cenAJetGroup = new THREE.Group();
-          const coneLength = item.size * 3.8;
 
-          const jetMat = new THREE.MeshBasicMaterial({
-            color: 0xf97316,
-            transparent: true,
-            opacity: 0.45,
-            side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
+          const lmcCloud = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.4, 32, 24),
+            createVolumetricCloudMaterial({ core: 0xe0f2fe, mid: 0x38bdf8, edge: 0x1e3a8a, density: 0.48, scale: 3.2, seed: 21.3 })
+          );
+          lmcCloud.scale.set(1.55, 0.68, 0.95);
+          lmcCloud.rotation.z = 0.28;
+          lmcCloud.raycast = () => {};
+          mesh.add(lmcCloud);
+
+          // Tarantula Nebula (30 Doradus) glowing rose-magenta starburst region
+          const tarantula = makeFractalNodeSprite('rgba(244, 114, 182, 0.72)', item.size * 1.45);
+          tarantula.position.set(item.size * 0.95, item.size * 0.25, item.size * 0.15);
+          tarantula.raycast = () => {};
+          mesh.add(tarantula);
+        } else if (item.id === "smc") {
+          // Small Magellanic Cloud: irregular dwarf volumetric stellar cloud
+          const smcAura = makeFractalNodeSprite('rgba(129, 140, 248, 0.22)', item.size * 4.6);
+          smcAura.raycast = () => {};
+          mesh.add(smcAura);
+
+          const smcCloud = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.1, 32, 24),
+            createVolumetricCloudMaterial({ core: 0xe0e7ff, mid: 0x818cf8, edge: 0x312e81, density: 0.46, scale: 3.6, seed: 27.8 })
+          );
+          smcCloud.scale.set(1.38, 0.78, 0.88);
+          smcCloud.rotation.z = -0.35;
+          smcCloud.raycast = () => {};
+          mesh.add(smcCloud);
+        } else if (item.id === "centaurus-a") {
+          // Volumetric relativistic bipolar X-ray/radio jets (no hard cone edges) + animated plasma knots
+          engine.cenAJetGroup = new THREE.Group();
+          const coneLength = item.size * 4.6;
+
+          const jetMat = createRelativisticJetMaterial({
+            coreCol: 0xfff7ed,
+            sheathCol: 0xf97316,
+            opacity: 0.78
           });
 
-          const topJetGeo = new THREE.ConeGeometry(item.size * 0.45, coneLength, 24, 1, true);
+          const topJetGeo = new THREE.ConeGeometry(item.size * 0.52, coneLength, 24, 1, true);
           const topJet = new THREE.Mesh(topJetGeo, jetMat);
+          topJet.rotation.x = Math.PI;
           topJet.position.y = coneLength * 0.5;
           topJet.raycast = () => {};
           engine.cenAJetGroup.add(topJet);
 
-          const bottomJetGeo = new THREE.ConeGeometry(item.size * 0.45, coneLength, 24, 1, true);
+          const bottomJetGeo = new THREE.ConeGeometry(item.size * 0.52, coneLength, 24, 1, true);
           const bottomJet = new THREE.Mesh(bottomJetGeo, jetMat);
-          bottomJet.rotation.x = Math.PI;
           bottomJet.position.y = -coneLength * 0.5;
           bottomJet.raycast = () => {};
           engine.cenAJetGroup.add(bottomJet);
 
-          const knotGeo = new THREE.SphereGeometry(item.size * 0.12, 12, 12);
+          const knotGeo = new THREE.SphereGeometry(item.size * 0.10, 12, 12);
           const knotMat = new THREE.MeshBasicMaterial({
             color: 0xfef08a,
             transparent: true,
-            opacity: 0.85,
+            opacity: 0.72,
             blending: THREE.AdditiveBlending,
             depthWrite: false
           });
@@ -2198,7 +2305,7 @@ function renderCatalogNodes(onComplete) {
               mesh: knotMesh,
               progress: (k / 6),
               isTop: isTop,
-              maxDist: coneLength * 0.95,
+              maxDist: coneLength * 0.92,
               speed: 0.007 + Math.random() * 0.003
             });
           }
@@ -2208,71 +2315,166 @@ function renderCatalogNodes(onComplete) {
           engine.cenAJetGroup.raycast = () => {};
           mesh.add(engine.cenAJetGroup);
         } else if (item.id === "great-attractor") {
-          const attractorAura = makeFractalNodeSprite('rgba(225, 29, 72, 0.55)', item.size * 6.0);
+          // Volumetric gravitational anomaly convergence core + subtle crimson-amber Laniakea halo
+          const attractorAura = makeFractalNodeSprite('rgba(225, 29, 72, 0.24)', item.size * 6.2);
+          attractorAura.raycast = () => {};
           mesh.add(attractorAura);
+
+          const gaCore = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.5, 32, 24),
+            createVolumetricCloudMaterial({ core: 0xfde68a, mid: 0xe11d48, edge: 0x4c0519, density: 0.44, scale: 2.7, seed: 33.1 })
+          );
+          gaCore.scale.set(1.35, 0.85, 1.15);
+          gaCore.raycast = () => {};
+          mesh.add(gaCore);
         }
 
         if (item.id === "smacs-0723") {
-          // JWST First Deep Field: bright white-gold foreground cluster + concentric orange-red lensed arcs
-          const coreCluster = makeFractalNodeSprite('rgba(255, 244, 214, 0.9)', item.size * 2.6);
-          coreCluster.raycast = () => {};
-          mesh.add(coreCluster);
+          // JWST First Deep Field: warm-gold elliptical BCG core + 220 multi-color galaxies + 14 tapered shader Einstein arcs
+          const bcgCore = makeFractalNodeSprite('rgba(255, 244, 214, 0.72)', item.size * 1.85);
+          bcgCore.raycast = () => {};
+          mesh.add(bcgCore);
 
-          const cCount = 95;
+          const bcgHalo = makeFractalNodeSprite('rgba(251, 191, 114, 0.22)', item.size * 4.4);
+          bcgHalo.raycast = () => {};
+          mesh.add(bcgHalo);
+
+          // 220 foreground cluster ellipticals & background deep-field galaxies (varied warm gold, ivory, blue-white, redshifted amber)
+          const cCount = 220;
           const cPos = new Float32Array(cCount * 3);
+          const cCol = new Float32Array(cCount * 3);
+          const pal = [
+            new THREE.Color(0xfff4d6),
+            new THREE.Color(0xfde68a),
+            new THREE.Color(0xfdba74),
+            new THREE.Color(0xbae6fd),
+            new THREE.Color(0xf87171)
+          ];
           for (let k = 0; k < cCount; k++) {
-            const r = item.size * Math.pow(Math.random(), 1.4) * 1.65;
+            const isCore = k < 85;
+            const r = isCore
+              ? item.size * (0.28 + Math.pow(Math.random(), 1.35) * 1.65)
+              : item.size * (1.45 + Math.random() * 2.55);
             const th = Math.random() * Math.PI * 2;
             const ph = Math.acos(2 * Math.random() - 1);
-            cPos[k * 3] = r * Math.sin(ph) * Math.cos(th);
-            cPos[k * 3 + 1] = r * Math.cos(ph);
+            cPos[k * 3]     = r * Math.sin(ph) * Math.cos(th);
+            cPos[k * 3 + 1] = r * Math.cos(ph) * 0.78;
             cPos[k * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+
+            const col = isCore ? pal[k % 3] : pal[k % pal.length];
+            const b = 0.55 + Math.random() * 0.45;
+            cCol[k * 3] = col.r * b; cCol[k * 3 + 1] = col.g * b; cCol[k * 3 + 2] = col.b * b;
           }
           const cGeo = new THREE.BufferGeometry();
           cGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
+          cGeo.setAttribute('color', new THREE.BufferAttribute(cCol, 3));
           const cPts = new THREE.Points(cGeo, new THREE.PointsMaterial({
-            color: 0xfef08a,
-            size: item.size * 0.28,
+            vertexColors: true,
+            size: item.size * 0.16,
             map: createRoundParticleTexture(),
             transparent: true,
-            opacity: 0.9,
+            opacity: 0.90,
             blending: THREE.AdditiveBlending,
             depthWrite: false
           }));
           cPts.raycast = () => {};
           mesh.add(cPts);
 
-          // 7 broken concentric orange-red gravitationally lensed arcs
-          const arcs = [
-            { r: 1.55, start: 0.2, len: 0.95, tiltX: 0.15, tiltY: 0.1, col: 0xf97316 },
-            { r: 1.75, start: 2.1, len: 1.10, tiltX: -0.2, tiltY: 0.25, col: 0xea580c },
-            { r: 2.05, start: 4.1, len: 0.85, tiltX: 0.25, tiltY: -0.15, col: 0xfb923c },
-            { r: 2.35, start: 0.9, len: 0.75, tiltX: -0.1, tiltY: -0.2, col: 0xdc2626 },
-            { r: 2.55, start: 3.1, len: 1.25, tiltX: 0.3, tiltY: 0.12, col: 0xf59e0b },
-            { r: 2.85, start: 5.0, len: 0.90, tiltX: -0.25, tiltY: 0.18, col: 0xea580c },
-            { r: 3.15, start: 1.6, len: 0.65, tiltX: 0.12, tiltY: -0.25, col: 0xdc2626 }
+          // 14 curved, smoothly tapered shader-rendered Einstein gravitational lensing arcs (no hard polygon edges)
+          const arcSpecs = [
+            { r: 1.25, start: 0.25, len: 0.92, tx:  0.14, ty:  0.12, tz:  0.10, col: 0xfb923c, thick: 0.045 },
+            { r: 1.48, start: 2.15, len: 1.15, tx: -0.18, ty:  0.22, tz: -0.08, col: 0xea580c, thick: 0.042 },
+            { r: 1.65, start: 4.05, len: 0.85, tx:  0.22, ty: -0.14, tz:  0.16, col: 0xf97316, thick: 0.040 },
+            { r: 1.85, start: 0.95, len: 0.78, tx: -0.12, ty: -0.22, tz:  0.05, col: 0xef4444, thick: 0.038 },
+            { r: 2.02, start: 3.10, len: 1.28, tx:  0.26, ty:  0.10, tz: -0.14, col: 0xf59e0b, thick: 0.046 },
+            { r: 2.24, start: 5.05, len: 0.95, tx: -0.24, ty:  0.18, tz:  0.12, col: 0xea580c, thick: 0.042 },
+            { r: 2.46, start: 1.55, len: 0.74, tx:  0.16, ty: -0.24, tz: -0.10, col: 0xdc2626, thick: 0.038 },
+            { r: 2.68, start: 3.85, len: 1.05, tx: -0.15, ty:  0.14, tz:  0.22, col: 0xfb923c, thick: 0.036 },
+            { r: 1.38, start: 5.45, len: 0.62, tx:  0.32, ty:  0.20, tz: -0.18, col: 0xfde047, thick: 0.034 },
+            { r: 1.94, start: 2.65, len: 0.68, tx: -0.30, ty: -0.12, tz:  0.14, col: 0xf87171, thick: 0.035 },
+            { r: 2.35, start: 0.45, len: 0.82, tx:  0.10, ty:  0.30, tz:  0.08, col: 0xf97316, thick: 0.036 },
+            { r: 2.88, start: 2.05, len: 0.90, tx: -0.20, ty: -0.18, tz: -0.12, col: 0xea580c, thick: 0.034 },
+            { r: 3.12, start: 4.75, len: 0.76, tx:  0.18, ty:  0.15, tz:  0.20, col: 0xdc2626, thick: 0.032 },
+            { r: 1.62, start: 1.15, len: 0.52, tx: -0.08, ty:  0.28, tz: -0.22, col: 0xfbbf24, thick: 0.034 }
           ];
-          arcs.forEach((a) => {
-            const aGeo = new THREE.RingGeometry(item.size * a.r, item.size * (a.r + 0.11), 32, 1, a.start, a.len);
-            const aMat = new THREE.MeshBasicMaterial({
-              color: a.col,
-              side: THREE.DoubleSide,
+          arcSpecs.forEach((a) => {
+            const pts = [];
+            const segs = 40;
+            const rad = item.size * a.r;
+            for (let s = 0; s <= segs; s++) {
+              const ang = a.start + (s / segs) * a.len;
+              pts.push(new THREE.Vector3(Math.cos(ang) * rad, Math.sin(ang) * rad, 0));
+            }
+            const curve = new THREE.CatmullRomCurve3(pts);
+            const aGeo = new THREE.TubeGeometry(curve, 40, item.size * a.thick, 8, false);
+            const aMat = new THREE.ShaderMaterial({
+              uniforms: {
+                uCol: { value: new THREE.Color(a.col) }
+              },
               transparent: true,
-              opacity: 0.72,
+              depthWrite: false,
               blending: THREE.AdditiveBlending,
-              depthWrite: false
+              vertexShader: `
+                #include <common>
+                #include <logdepthbuf_pars_vertex>
+                varying vec2 vUv;
+                varying vec3 vWorldNormal;
+                varying vec3 vViewDir;
+                void main() {
+                  vUv = uv;
+                  vec4 wp = modelMatrix * vec4(position, 1.0);
+                  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                  vViewDir = normalize(cameraPosition - wp.xyz);
+                  gl_Position = projectionMatrix * viewMatrix * wp;
+                  #include <logdepthbuf_vertex>
+                }
+              `,
+              fragmentShader: `
+                #include <common>
+                #include <logdepthbuf_pars_fragment>
+                uniform vec3 uCol;
+                varying vec2 vUv;
+                varying vec3 vWorldNormal;
+                varying vec3 vViewDir;
+                void main() {
+                  #include <logdepthbuf_fragment>
+                  float tip = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
+                  float core = pow(abs(dot(normalize(vWorldNormal), normalize(vViewDir))), 1.45);
+                  float knot = 0.78 + 0.32 * sin(vUv.x * 18.85);
+                  vec3 col = mix(uCol, vec3(1.0, 0.94, 0.86), core * 0.45) * knot;
+                  gl_FragColor = vec4(col, tip * core * 0.86);
+                }
+              `
             });
             const aMesh = new THREE.Mesh(aGeo, aMat);
-            aMesh.rotation.set(a.tiltX, a.tiltY, 0);
+            aMesh.rotation.set(a.tx, a.ty, a.tz);
             aMesh.raycast = () => {};
             mesh.add(aMesh);
           });
+
+          // 3 crisp foreground JWST 6-point diffraction-spiked field stars around the cluster
+          [
+            { pos: [ 2.15,  1.45,  0.40], s: 1.55, col: 0xbae6fd },
+            { pos: [-2.35, -1.15, -0.35], s: 1.25, col: 0xfef3c7 },
+            { pos: [ 0.75, -2.45,  0.55], s: 1.05, col: 0xe0f2fe }
+          ].forEach((st) => {
+            const sp = createJWSTStarSprite(st.col, item.size * st.s, 0.92);
+            sp.position.set(st.pos[0] * item.size, st.pos[1] * item.size, st.pos[2] * item.size);
+            mesh.add(sp);
+          });
         } else if (item.id === "gn-z11") {
-          // JWST/Hubble morphology: compact, irregular, clumpy redshifted smudge with bright core
-          const core = makeFractalNodeSprite('rgba(255, 224, 218, 0.95)', item.size * 2.6);
+          // JWST/Hubble morphology: compact, irregular, clumpy redshifted starburst galaxy + volumetric Lyman-alpha halo
+          const core = makeFractalNodeSprite('rgba(255, 224, 218, 0.82)', item.size * 2.2);
           core.position.set(item.size * 0.15, -item.size * 0.2, 0);
           core.raycast = () => {};
           mesh.add(core);
+
+          const gnzCloud = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 1.95, 32, 24),
+            createVolumetricCloudMaterial({ core: 0xffedd5, mid: 0xf43f5e, edge: 0x881337, density: 0.52, scale: 3.6, seed: 12.1 })
+          );
+          gnzCloud.raycast = () => {};
+          mesh.add(gnzCloud);
 
           const clumps = [
             { pos: [-0.35, 0.65, 0.1],  s: 2.8, col: 'rgba(205, 72, 72, 0.72)' },
@@ -2331,7 +2533,16 @@ function renderCatalogNodes(onComplete) {
           sPts.raycast = () => {};
           mesh.add(sPts);
         } else if (item.id === "el-gordo") {
-          // Colliding dual-core galaxy cluster merger + swept-back Chandra X-ray cyan-blue shock tail
+          // Colliding dual-core galaxy cluster merger + swept-back Chandra X-ray volumetric bow-shock envelope
+          const elShock = new THREE.Mesh(
+            new THREE.SphereGeometry(item.size * 2.6, 32, 24),
+            createVolumetricCloudMaterial({ core: 0xbae6fd, mid: 0x2563eb, edge: 0x1e1b4b, density: 0.42, scale: 2.6, seed: 17.4 })
+          );
+          elShock.scale.set(1.68, 0.82, 0.95);
+          elShock.position.set(-item.size * 0.72, -item.size * 0.16, 0);
+          elShock.raycast = () => {};
+          mesh.add(elShock);
+
           const lobeA = makeFractalNodeSprite('rgba(255, 236, 179, 0.92)', item.size * 2.4);
           lobeA.position.set(item.size * 1.1, item.size * 0.25, 0);
           lobeA.raycast = () => {};
@@ -2431,94 +2642,35 @@ function renderCatalogNodes(onComplete) {
 
           const R = item.size; // 3.1
 
-          // Diagonal relativistic tilt group (matches SS3 / SS4 / SS5 diagonal orientation)
           const sagATiltGroup = new THREE.Group();
-          sagATiltGroup.rotation.z = 0.40;
+          sagATiltGroup.rotation.set(0.24, 0.0, 0.40);
           engine.sagAGroup.add(sagATiltGroup);
 
-          // 1. Pitch-Black Event Horizon Shadow Sphere
-          const shadowGeo = new THREE.SphereGeometry(R, 64, 64);
-          const shadowMat = new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            depthWrite: true,
-            depthTest: true
-          });
-          const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+          const shadowMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(R * 1.15, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.0, depthWrite: false })
+          );
           shadowMesh.userData = item;
-          shadowMesh.renderOrder = 1;
           sagATiltGroup.add(shadowMesh);
 
-          // 2. Gravitationally Lensed Einstein Arches (Upper & Lower Warped Disk Halo) + Razor-Sharp Photon Ring
-          const lensedHaloCanvas = document.createElement("canvas");
-          lensedHaloCanvas.width = 512;
-          lensedHaloCanvas.height = 512;
-          const lCtx = lensedHaloCanvas.getContext("2d");
-          const lImg = lCtx.createImageData(512, 512);
-          const lData = lImg.data;
-          const rHoriz = 1.0 / 3.2; // Event horizon radius in normalized [-1,1] space
-
-          for (let py = 0; py < 512; py++) {
-            const ny = (py / 511) * 2.0 - 1.0; // -1 (top) to +1 (bottom)
-            for (let px = 0; px < 512; px++) {
-              const nx = (px / 511) * 2.0 - 1.0;
-              const r2 = nx * nx + ny * ny;
-              if (r2 >= 1.0) continue;
-              const r = Math.sqrt(r2);
-              const idx = (py * 512 + px) * 4;
-
-              // Strictly transparent inside the black hole shadow so the 3D void stays pure #000000
-              if (r < rHoriz * 0.992) {
-                continue;
-              }
-
-              const absSin = Math.abs(ny) / Math.max(0.0001, r);
-              const isUpper = ny < 0; // Canvas ny < 0 is +Y (upper arch)
-              const angle = Math.atan2(ny, nx);
-
-              // Relativistic Doppler beaming: approaching side (nx < 0) is hotter & brighter; receding side is dim ember-red
-              const approach = Math.max(0.0, Math.min(1.0, 0.5 - 0.5 * (nx / Math.max(0.0001, r))));
-              const dopplerBoost = 0.22 + 1.12 * Math.pow(approach, 1.6);
-
-              // 1. Hair-thin relativistic Photon Ring (n=1 caustic) right at the shadow edge
-              const photonDist = (r - rHoriz * 1.005) / (rHoriz * 0.0085);
-              const photonRing = Math.exp(-photonDist * photonDist) * (0.48 + 0.68 * approach);
-
-              // 2. Subtle, organic EHT-style asymmetrical ember ring (no tall Interstellar arches)
-              const ringDist = (r - rHoriz * 1.06) / (rHoriz * 0.14);
-              const organicNoise = 0.55 + 0.45 * Math.sin(angle * 3.0 + 0.8) * Math.cos(angle * 5.0 - 0.4);
-              const emberRing = Math.exp(-ringDist * ringDist) * dopplerBoost * organicNoise * 0.52;
-
-              let red   = photonRing * 255 + emberRing * 235;
-              let green = photonRing * 195 + emberRing * 95;
-              let blue  = photonRing * 115 + emberRing * 28;
-              let alpha = Math.min(1.0, photonRing * 0.92 + emberRing * 0.82) * 255;
-
-              lData[idx]     = Math.min(255, red | 0);
-              lData[idx + 1] = Math.min(255, green | 0);
-              lData[idx + 2] = Math.min(255, blue | 0);
-              lData[idx + 3] = Math.min(255, alpha | 0);
-            }
-          }
-          lCtx.putImageData(lImg, 0, 0);
-          const lensedHaloTex = new THREE.CanvasTexture(lensedHaloCanvas);
-          lensedHaloTex.colorSpace = THREE.SRGBColorSpace;
-          lensedHaloTex.needsUpdate = true;
-
-          const lensedHaloGeo = new THREE.PlaneGeometry(R * 6.4, R * 6.4);
-          const lensedHaloMat = new THREE.MeshBasicMaterial({
-            map: lensedHaloTex,
-            transparent: true,
-            opacity: 0.98,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true,
-            side: THREE.DoubleSide
+          const sagBhMat = createRelativisticBlackHoleMaterial({
+            horizonR: R,
+            outerMult: 5.4,
+            diskInner: 2.95,
+            diskOuter: 12.2,
+            colHot: 0xfff3d6,
+            colMid: 0xf97316,
+            colCool: 0x6b140c,
+            photonTint: 0xffd79a,
+            dopplerStr: 0.66,
+            brightness: 1.36,
+            spinSpeed: 0.48
           });
-          const lensedHaloMesh = new THREE.Mesh(lensedHaloGeo, lensedHaloMat);
-          lensedHaloMesh.position.z = -R * 0.04;
-          lensedHaloMesh.renderOrder = 2;
-          lensedHaloMesh.raycast = () => {};
-          sagATiltGroup.add(lensedHaloMesh);
+          const sagBhMesh = new THREE.Mesh(new THREE.SphereGeometry(R * 5.4, 64, 48), sagBhMat);
+          sagBhMesh.name = "saga-relativistic-blackhole";
+          sagBhMesh.renderOrder = 4;
+          sagBhMesh.raycast = () => {};
+          sagATiltGroup.add(sagBhMesh);
 
           // Animated 3D S-Star Cluster & Gravitational Swirl orbiting Sagittarius A* (Keplerian acceleration near shadow)
           const sagSwarmCount = 340;
@@ -2555,181 +2707,9 @@ function renderCatalogNodes(onComplete) {
           sagATiltGroup.add(sagSwarmPts);
           window._sagASwarm = sagSwarmPts;
 
-          // 3. 3D Relativistic Equatorial Accretion Disk with Multi-Band Plasma Streams (SS3, SS4, SS5)
-          const diskCanvas = document.createElement("canvas");
-          diskCanvas.width = 512;
-          diskCanvas.height = 512;
-          const dCtx = diskCanvas.getContext("2d");
-          const dImg = dCtx.createImageData(512, 512);
-          const dData = dImg.data;
-          const rDiskInner = 0.265; // Wide dark ISCO plunge gap around the stark event horizon shadow
-          const rDiskOuter = 0.985;
-
-          for (let py = 0; py < 512; py++) {
-            const ny = (py / 511) * 2.0 - 1.0;
-            for (let px = 0; px < 512; px++) {
-              const nx = (px / 511) * 2.0 - 1.0;
-              const r2 = nx * nx + ny * ny;
-              if (r2 >= 1.0) continue;
-              const r = Math.sqrt(r2);
-              if (r < rDiskInner * 0.95) continue;
-
-              const u = Math.max(0, (r - rDiskInner) / (rDiskOuter - rDiskInner));
-              if (u >= 1.0) continue;
-
-              const theta = Math.atan2(ny, nx);
-              // Seamless spiral Keplerian shear coordinates
-              const spiralPhase = theta + 11.5 * Math.pow(1.0 - u, 1.35);
-              const sx = Math.cos(spiralPhase);
-              const sy = Math.sin(spiralPhase);
-
-              const turb1 = Math.sin(sx * 4.0 + u * 28.0) * Math.cos(sy * 4.0 - u * 22.0);
-              const turb2 = Math.sin( theta * 3.0 + u * 52.0 ) * 0.5 + Math.cos(theta * 7.0 - u * 85.0) * 0.5;
-
-              // Concentric glowing plasma bands separated by dark magnetorotational grooves (SS3, SS4)
-              const band1 = Math.sin(u * 88.0 + turb1 * 2.4) * 0.5 + 0.5;
-              const band2 = Math.sin(u * 195.0 + turb2 * 2.8) * 0.5 + 0.5;
-              const band3 = Math.pow(Math.sin(u * 42.0 + turb1 * 1.5) * 0.5 + 0.5, 1.4);
-              const grooveMask = 0.32 + 0.68 * Math.pow(band1 * 0.50 + band2 * 0.30 + band3 * 0.20, 0.85);
-
-              // Smooth inner turn-on at ISCO and smooth outer feathering
-              const innerFade = Math.min(1.0, Math.max(0.0, (r - rDiskInner * 0.95) / (rDiskInner * 0.08)));
-              const outerFade = Math.pow(1.0 - u, 1.55);
-              // Relativistic Doppler beaming (brighter on approaching left/front wing)
-              const dopplerBoost = 1.0 - 0.16 * (nx / r);
-
-              let cR, cG, cB;
-              const ribbonTint = Math.sin(u * 64.0 + theta * 2.0) * 0.5 + 0.5;
-
-              if (u < 0.075) {
-                const t = u / 0.075;
-                cR = 135 + t * 120;
-                cG = 165 + t * 85;
-                cB = 255;
-              } else if (u < 0.36) {
-                const t = (u - 0.075) / 0.285;
-                const violetStreak = (1.0 - t) * Math.pow(ribbonTint, 1.8) * 0.38;
-                cR = 255;
-                cG = (242 - t * 52) * (1.0 - violetStreak * 0.28);
-                cB = (205 - t * 105) + violetStreak * 95;
-              } else if (u < 0.74) {
-                const t = (u - 0.36) / 0.38;
-                cR = 255 - t * 18;
-                cG = 190 - t * 92;
-                cB = 100 - t * 68 + Math.pow(ribbonTint, 2.0) * 28 * (1.0 - t);
-              } else {
-                const t = (u - 0.74) / 0.26;
-                cR = 237 - t * 115;
-                cG = 98 - t * 68;
-                cB = 32 - t * 22;
-              }
-
-              // Embedded hot white-blue magnetic reconnection flare knots in inner disk (SS4)
-              let flareBoost = 0.0;
-              if (u > 0.02 && u < 0.28) {
-                const fAng1 = Math.atan2(ny, nx) - 1.15;
-                const fAng2 = Math.atan2(ny, nx) - 1.85;
-                const fAng3 = Math.atan2(ny, nx) - 0.55;
-                const d1 = Math.hypot((u - 0.09) * 5.5, Math.sin(fAng1 * 0.5) * 2.4);
-                const d2 = Math.hypot((u - 0.15) * 5.0, Math.sin(fAng2 * 0.5) * 2.8);
-                const d3 = Math.hypot((u - 0.12) * 5.5, Math.sin(fAng3 * 0.5) * 3.0);
-                flareBoost = Math.exp(-d1 * d1 * 9.0) + Math.exp(-d2 * d2 * 10.0) * 0.85 + Math.exp(-d3 * d3 * 11.0) * 0.75;
-              }
-
-              const lum = grooveMask * dopplerBoost * (0.78 + 0.42 * band1);
-              const finalR = Math.min(255, cR * lum + flareBoost * 235);
-              const finalG = Math.min(255, cG * lum + flareBoost * 248);
-              const finalB = Math.min(255, cB * lum + flareBoost * 255);
-              const finalA = Math.min(255, innerFade * outerFade * (0.45 + 0.55 * grooveMask + flareBoost * 0.5) * 250);
-
-              const idx = (py * 512 + px) * 4;
-              dData[idx]     = finalR | 0;
-              dData[idx + 1] = finalG | 0;
-              dData[idx + 2] = finalB | 0;
-              dData[idx + 3] = finalA | 0;
-            }
-          }
-          dCtx.putImageData(dImg, 0, 0);
-          const sagADiskTex = new THREE.CanvasTexture(diskCanvas);
-          sagADiskTex.colorSpace = THREE.SRGBColorSpace;
-          sagADiskTex.needsUpdate = true;
-
-          // Pitch group tilts the equatorial disk nearly edge-on (-78.3 deg) so the front half
-          // sweeps across the lower-front of the black sphere (SS3, SS4, SS5)
-          const sagADiskPitchGroup = new THREE.Group();
-          sagADiskPitchGroup.rotation.x = -Math.PI * 0.435;
-          sagATiltGroup.add(sagADiskPitchGroup);
-
-          const diskGeo = new THREE.PlaneGeometry(R * 10.6, R * 10.6);
-          const diskMat = new THREE.MeshBasicMaterial({
-            map: sagADiskTex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.98,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true
-          });
-          engine.sagAAccretionDisk = new THREE.Mesh(diskGeo, diskMat);
-          engine.sagAAccretionDisk.renderOrder = 3;
-          engine.sagAAccretionDisk.raycast = () => {};
-          sagADiskPitchGroup.add(engine.sagAAccretionDisk);
-
-          // Secondary volumetric disk thickness layer for rich edge-on depth
-          const thickDiskMat = new THREE.MeshBasicMaterial({
-            map: sagADiskTex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.42,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            depthTest: true
-          });
-          const thickDiskMesh = new THREE.Mesh(diskGeo, thickDiskMat);
-          thickDiskMesh.rotation.x = 0.055;
-          thickDiskMesh.rotation.y = -0.045;
-          thickDiskMesh.scale.setScalar(1.04);
-          thickDiskMesh.renderOrder = 3;
-          thickDiskMesh.raycast = () => {};
-          engine.sagAAccretionDisk.add(thickDiskMesh);
-
-          // 4. Volumetric White-Blue & Golden Magnetic Reconnection Plasma Flares on Inner Disk (SS4)
-          const flareCloudTex = createProceduralCloudTexture((ctx, s) => {
-            const cx = s / 2, cy = s / 2;
-            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, s * 0.48);
-            grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
-            grad.addColorStop(0.22, "rgba(215, 240, 255, 0.85)");
-            grad.addColorStop(0.52, "rgba(125, 185, 255, 0.32)");
-            grad.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, s * 0.48, 0, Math.PI * 2);
-            ctx.fill();
-          }, 128);
-
-          const flareCount = 6;
-          for (let f = 0; f < flareCount; f++) {
-            const fSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-              map: flareCloudTex,
-              color: (f % 2 === 0) ? 0xe0f2fe : 0xfef3c7,
-              transparent: true,
-              opacity: 0.88,
-              blending: THREE.AdditiveBlending,
-              depthWrite: false
-            }));
-            const flareScale = R * (0.62 + (f % 3) * 0.22);
-            fSprite.scale.set(flareScale * 1.35, flareScale * 0.85, 1);
-            fSprite.renderOrder = 4;
-            fSprite.raycast = () => {};
-            sagATiltGroup.add(fSprite);
-
-            engine.sagAPlasmaFlares.push({
-              mesh: fSprite,
-              radius: R * (1.22 + f * 0.28),
-              angle: (f / flareCount) * Math.PI * 2,
-              speed: 0.018 - f * 0.0018
-            });
-          }
+          engine.sagAAccretionDisk = new THREE.Group();
+          engine.sagAAccretionDisk.rotation.x = -Math.PI * 0.5;
+          sagATiltGroup.add(engine.sagAAccretionDisk);
 
           engine.scene.add(engine.sagAGroup);
           engine.celestialObjects.push(shadowMesh);
@@ -3319,13 +3299,14 @@ function applyCharacteristicTexturesToScene() {
       engine.scene.traverse((obj) => {
         if (!obj.isMesh || !obj.geometry || !obj.material) return;
         if (obj.userData && obj.userData._nasaTextured) return;
-        if (obj.geometry.type === 'RingGeometry' || obj.geometry.type === 'TorusGeometry' || obj.geometry.type === 'ConeGeometry') return;
+        if (obj.geometry.type === 'RingGeometry' || obj.geometry.type === 'TorusGeometry' || obj.geometry.type === 'ConeGeometry' || obj.geometry.type === 'TubeGeometry') return;
+        if (obj.material && obj.material.isShaderMaterial) return;
 
         const meta = (obj.userData && obj.userData.name) ? obj.userData :
                      (obj.parent && obj.parent.userData && obj.parent.userData.name) ? obj.parent.userData : null;
         if (!meta || !meta.name) return;
         if (obj.material.wireframe) return;
-        if (['sagittarius-a-star', 'ton-618', 'andromeda', 'triangulum', 'sombrero-galaxy', 'messier-87', 'bootes-void', 'el-gordo', 'centaurus-a', 'crab-nebula', 'eagle-nebula', 'orion-nebula', 'lmc', 'smc', 'great-attractor', 'shapley-supercluster', 'smacs-0723', 'gn-z11'].includes(meta.id)) return;
+        if (['earendel', 'sagittarius-a-star', 'ton-618', 'andromeda', 'triangulum', 'sombrero-galaxy', 'messier-87', 'bootes-void', 'el-gordo', 'centaurus-a', 'crab-nebula', 'eagle-nebula', 'orion-nebula', 'lmc', 'smc', 'great-attractor', 'shapley-supercluster', 'smacs-0723', 'gn-z11'].includes(meta.id)) return;
         if (obj.material.transparent && obj.material.opacity < 0.75) return;
 
         const kind = classifyMeshTextureKind(meta.name, meta.type);
@@ -3369,7 +3350,7 @@ function applyCharacteristicTexturesToScene() {
               uColHot:   { value: new THREE.Color(isSupergiant ? 0xffb35c : isRedDwarf ? 0xff9e64 : isBlueWhite ? 0xffffff : isWarmYellow ? 0xffffff : 0xfff7ed) },
               uColLimb:  { value: new THREE.Color(isSupergiant ? 0x7f1d1d : isRedDwarf ? 0x991b1b : isBlueWhite ? 0xbfdbfe : isWarmYellow ? 0xf5d08a : 0xc2410c) },
               uCellFreq: { value: isSupergiant ? 5.8 : isRedDwarf ? 12.5 : 22.0 },
-              uContrast: { value: isSupergiant ? 0.92 : isRedDwarf ? 0.72 : 0.24 },
+              uContrast: { value: isSupergiant ? 1.18 : isRedDwarf ? 0.78 : 0.26 },
               uSpotStr:  { value: isRedDwarf ? 0.45 : isSupergiant ? 0.28 : 0.05 }
             };
 
@@ -3495,7 +3476,7 @@ function applyCharacteristicTexturesToScene() {
                     float ndotv = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
                     float projR = 1.38 * sqrt(max(0.0, 1.0 - ndotv * ndotv));
                     float d = clamp((projR - 1.0) / 0.38, 0.0, 1.0);
-                    float glow = exp(-d * 5.2) * pow(1.0 - d, 1.6) * 0.42;
+                    float glow = smoothstep(0.0, 0.12, d) * exp(-d * 4.4) * pow(1.0 - d, 2.0) * 0.34;
                     gl_FragColor = vec4(uCoronaCol, glow);
                   }
                 `
