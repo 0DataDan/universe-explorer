@@ -16,6 +16,7 @@ import { createSpatialHud } from './spatial-hud.js';
 import { createCameraController } from './camera-controller.js';
 import { initPerfAndMobileGuard } from './perf-guard.js';
 import { initTelemetry } from './telemetry.js';
+import { buildCompanionMoons, updateCompanionMoons } from './companion-moons.js';
 
 // Shared observatory engine state & cross-module registries
 const engine = {
@@ -604,6 +605,7 @@ function buildCelestialObjectLabels() {
         engine.celestialLabelEntries.push(entry);
         engine.celestialLabelById.set(id, entry);
       });
+      buildCompanionMoons(engine);
     }
 
 function updateCelestialLabels(camDist) {
@@ -1366,6 +1368,7 @@ function animate(time = performance.now()) {
           engine.moonOrbitRingRef.visible = eMesh.visible;
         }
       }
+      updateCompanionMoons(engine);
 
       if (engine.activeTargetMesh && !engine.isFlyingToTarget) {
         const currentWorldPos = new THREE.Vector3();
